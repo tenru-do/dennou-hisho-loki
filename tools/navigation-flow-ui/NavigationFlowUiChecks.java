@@ -17,7 +17,12 @@ public final class NavigationFlowUiChecks {
   Flow()throws Exception{this(15000);}
   String answer(String path,boolean mutation)throws Exception{requests.add(path);int seq=mutation?mutations.incrementAndGet():reads.incrementAndGet();if((!mutation&&((blockFirst&&seq==1)||blockAtRead==seq))||(mutation&&blockMutation)){blocked.countDown();while(release.getCount()>0)try{release.await();}catch(InterruptedException ignored){}}if(mutation&&failMutation)throw new Exception("synthetic lost response");if(!mutation&&failRead)throw new Exception("synthetic disconnected");if(path.startsWith("transit")){if(failPoll)throw new Exception("synthetic poll connection failure");return new JSONObject().put("ok",true).put("navigationActive",false).put("time",System.currentTimeMillis()).toString();}if(malformed)return "{invalid";JSONObject r=new JSONObject().put("ok",true).put("message","合成の操作完了");if(mutation)return r.put("settings",new JSONObject().put("walkingTiming",1).put("bicycleTiming",1).put("adaptive",true)).toString();boolean no=empty||emptyAtRead==seq;
    if(path.startsWith("navigation_action?action=boarding_choices"))return r.put("trip","synthetic-trip").put("choices",new JSONArray().put(new JSONObject().put("index",2).put("label","合成バス"))).toString();
+   if(path.equals("navigation_calendar?stage=places&token=synthetic-calendar-token"))return r.put("choices",new JSONArray().put(new JSONObject().put("name","合成施設").put("destination","0,0.01"))).toString();
    if(path.startsWith("navigation_calendar")){JSONObject event=new JSONObject().put("label","10/24 14:00 合成予定\n合成施設").put("location","0,0").put("title","合成予定").put("available",!calendarMissing).put("reason","場所が未登録").put("token","synthetic-calendar-token");if(path.contains("stage=select"))return (calendarChanged?r.put("status","changed").put("message","予定が変更されています。選び直してください"):r.put("status","selected").put("item",event)).toString();return r.put("status",no?"empty":"ready").put("readAt",System.currentTimeMillis()).put("items",no?new JSONArray():new JSONArray().put(event)).toString();}
+   if(path.startsWith("navigation_voice_info?action=estimate"))return r.put("estimated",true).put("message","所要時間は約15分です。").toString();
+   if(path.startsWith("navigation_voice_places?"))return r.put("choices",new JSONArray()
+       .put(new JSONObject().put("name","合成駅 東口").put("destination","0,0.01"))
+       .put(new JSONObject().put("name","合成駅 西口").put("destination","0,0.02"))).toString();
    if(path.equals("navigation_places"))return r.put("places",no?new JSONArray():new JSONArray().put(new JSONObject().put("name","合成自宅").put("query","0,0").put("kind","home")).put(new JSONObject().put("name","合成勤務先").put("query","0,0.001").put("kind","work")).put(new JSONObject().put("name","合成お気に入り").put("query","0,0.002").put("kind","favorite"))).toString();
    if(path.contains("stage=cues"))return (no?r:r.put("settings",new JSONObject().put("walkingTiming",1).put("bicycleTiming",1).put("adaptive",true))).toString();
    if(path.contains("stage=list")){JSONArray plans=new JSONArray();if(!no)plans.put(new JSONObject().put("id","synthetic-plan").put("revision",1).put("name","合成ルート").put("shortcut",shortcut).put("legs",new JSONArray().put(new JSONObject().put("label","合成区間1").put("ready",true)).put(new JSONObject().put("label","合成区間2").put("ready",true))));if(malformedNested&&plans.length()>0)plans.getJSONObject(0).put("legs",new JSONArray().put(JSONObject.NULL));return r.put("items",plans).put("active",new JSONObject().put("id","synthetic-plan").put("revision",1).put("index",0)).toString();}
@@ -64,7 +69,7 @@ public final class NavigationFlowUiChecks {
    AlertDialog dialog=f.choice();main(()->{List<Button> buttons=new ArrayList<>();collect(dialog.getWindow().getDecorView(),buttons);ok(buttons.get(0).getText().toString().contains("操作モード"),"mode menu not first");ok(buttons.get(1).getText().toString().contains("現在地追従"),"follow menu moved");ok(buttons.get(2).getText().toString().contains("全体マップ"),"overview menu moved");buttons.get(mode).performClick();android.content.SharedPreferences pref=base.getSharedPreferences("navigation_display",0);ok(pref.getBoolean("large_map",false)==(mode!=0)&&pref.getBoolean("overview",false)==(mode==2),"wrong mode saved");ok(field("mapNavigationActive").getBoolean(f.owner)==(phase==1),"screen mode started or stopped navigation");ok(field("navigationHudSuppressed").getBoolean(f.owner)==(phase==2),"screen mode cleared hidden choice");});ok(f.requests.isEmpty()&&f.started.get()==0,"screen mode performed network request or route start");
   }});}
 
-  for(String mode:new String[]{"徒歩","自転車","車","公共交通"})test("calendar / "+mode+" / confirmed start once",()->{try(Flow f=new Flow()){f.entry("calendar");f.select("明日");f.choice();f.stable("navigationChoiceDialog");f.select("");f.select(mode);f.confirm();ok(f.mutations.get()==0,"calendar selection started route");f.positive();if(mode.equals("公共交通")){f.transitOptions();f.choice();f.select("");}f.confirm();ok(f.mutations.get()==0,"validation started route");f.positive();await(()->f.started.get()==1,"calendar start callback absent");f.idle();ok(f.mutations.get()==1,"calendar duplicated start");String expected=mode.equals("徒歩")?"walking":mode.equals("自転車")?"bicycling":mode.equals("車")?"driving":"transit";ok(f.requests.stream().anyMatch(x->x.startsWith("navigation_start?")&&x.contains("mode="+expected)),"calendar mode changed");ok(f.requests.stream().anyMatch(x->x.contains("stage=select")),"calendar not revalidated");}});
+  for(String mode:new String[]{"徒歩","自転車","車","公共交通"})test("calendar / "+mode+" / confirmed start once",()->{try(Flow f=new Flow()){f.entry("calendar");f.select("明日");f.choice();f.stable("navigationChoiceDialog");f.select("");f.select(mode);f.confirm();ok(f.mutations.get()==0,"calendar selection started route");f.positive();f.select("合成施設");if(mode.equals("公共交通")){f.transitOptions();f.choice();f.select("");}f.confirm();ok(f.mutations.get()==0,"validation started route");f.positive();await(()->f.started.get()==1,"calendar start callback absent");f.idle();ok(f.mutations.get()==1,"calendar duplicated start");String expected=mode.equals("徒歩")?"walking":mode.equals("自転車")?"bicycling":mode.equals("車")?"driving":"transit";ok(f.requests.stream().anyMatch(x->x.startsWith("navigation_start?")&&x.contains("mode="+expected)),"calendar mode changed");ok(f.requests.stream().anyMatch(x->x.contains("stage=select")),"calendar not revalidated");}});
   test("calendar / changed event blocks start",()->{try(Flow f=new Flow()){f.calendarChanged=true;f.entry("calendar");f.select("今日");f.select("");f.select("徒歩");f.positive();f.idle();ok(f.mutations.get()==0&&f.started.get()==0,"changed event started navigation");ok(f.text().contains("変更"),"change outcome missing");}});
   test("calendar / missing location returns to list",()->{try(Flow f=new Flow()){f.calendarMissing=true;f.entry("calendar");f.select("今日");f.select("");f.select("予定を選び直す");f.choice();f.closeChoice();ok(f.mutations.get()==0,"missing location started route");}});
   test("calendar / empty list recoverable",()->{try(Flow f=new Flow()){f.empty=true;f.entry("calendar");f.select("今日");f.select("日付を選び直す");f.choice();f.closeChoice();ok(f.mutations.get()==0,"empty calendar mutated");}});
@@ -98,7 +103,103 @@ public final class NavigationFlowUiChecks {
   for(String mode:new String[]{"walking","bicycling","driving"})test("registered place / "+mode+" / cancel no start",()->{try(Flow f=new Flow()){main(()->invoke(f.owner,"startGlassNavigationPlace",new Class[]{String.class,String.class,String.class},"0,0","合成地点",mode));f.cancelConfirm();ok(f.mutations.get()==0,"registered cancel started");}});
   test("registered place / home-work loading clears previous target",()->{try(Flow f=new Flow()){f.entry("placeUi");AlertDialog d=f.destination();f.click(d,"自宅");await(()->"0,0".equals(f.taggedPlace(d)),"home not loaded");f.blockAtRead=2;f.click(d,"勤務先");ok(f.blocked.await(3,TimeUnit.SECONDS),"work lookup not blocked");ok(f.taggedPlace(d).isEmpty(),"previous home retained during work lookup");main(()->d.getButton(-1).performClick());ok(f.mutations.get()==0,"loading started previous home");f.release.countDown();await(()->"0,0.001".equals(f.taggedPlace(d)),"work not loaded");main(()->d.getButton(-1).performClick());f.confirm();f.cancelConfirm();}});
   test("registered favorite / selection never starts automatically",()->{try(Flow f=new Flow()){f.entry("placeUi");AlertDialog d=f.destination();f.click(d,"登録地点");f.choice();f.select("");await(()->"0,0.002".equals(f.taggedPlace(d)),"favorite not bound");ok(d.isShowing()&&f.mutations.get()==0,"favorite automatically started");}});
-  test("stop / quick menu stops and opens next destination",()->{try(Flow f=new Flow()){main(()->invoke(f.owner,"showNavigationQuickDisplayMenu",new Class[]{}));f.select("ナビを停止して次を検索");await(()->f.mutations.get()==1,"stop not sent");f.destination();ok(f.requests.size()==1&&f.requests.get(0).equals("navigation_action?action=stop"),"stop was treated as hide or retried");ok(f.started.get()==0,"stop started another route");}});
+  test("voice / home mode and confirmation",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"車で自宅へ"));
+   await(()->f.status.getText().toString().contains("自宅まで、車で"),"missing spoken confirmation");
+   ok(f.mutations.get()==0,"route committed before confirmation");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"はい"));
+   await(()->f.started.get()==1,"voice confirmation did not start");
+   ok(f.mutations.get()==1&&f.requests.stream().anyMatch(x->x.contains("mode=driving")&&x.contains("destination=0%2C0")),"wrong home or mode");
+  }});
+  test("voice / ambiguous destination and cancellation",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"自転車で合成駅まで案内して"));
+   f.select("合成駅 西口");
+   await(()->f.status.getText().toString().contains("合成駅 西口まで、自転車で"),"wrong candidate");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"キャンセル"));
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"はい"));
+   ok(f.mutations.get()==0,"cancelled confirmation was reused");
+  }});
+  test("voice / candidate number and mode correction",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"車で合成駅へ"));
+   f.choice();
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"２番"));
+   await(()->f.status.getText().toString().contains("合成駅 西口まで、車で"),"wrong voice candidate");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"自転車で"));
+   await(()->f.status.getText().toString().contains("合成駅 西口まで、自転車で"),"mode correction not read back");
+   ok(f.mutations.get()==0,"correction started navigation");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"はい"));
+   await(()->f.started.get()==1,"confirmed correction did not start");
+   ok(f.requests.stream().anyMatch(x->x.contains("destination=0%2C0.02")&&x.contains("mode=bicycling")),"wrong corrected start");
+  }});
+  test("voice / estimate reads only, follow-up requires confirmation",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"車で自宅まで何分？"));
+   await(()->f.status.getText().toString().contains("約15分"),"missing duration");
+   ok(f.mutations.get()==0,"query mutated the route");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"じゃあ案内して"));
+   await(()->f.status.getText().toString().contains("自宅まで、車で案内を開始"),"confirmation absent");
+   ok(f.mutations.get()==0,"follow-up skipped confirmation");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"はい"));
+   await(()->f.started.get()==1,"approved follow-up did not start");
+  }});
+  test("voice / arrival time passes to route estimate",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"１８時半までに合成駅に着きたい"));
+   f.select("公共交通");
+   await(()->f.status.getText().toString().contains("候補を番号"),"destination candidates absent");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"西口"));
+   await(()->f.status.getText().toString().contains("約15分"),"arrival estimate absent");
+   ok(f.requests.stream().anyMatch(x->x.matches(".*action=estimate&mode=transit&destination=0%2C0\\.02&arriveBy=[1-9][0-9]+")),"wrong arrival time parameters");
+   ok(f.mutations.get()==0,"arrival question started navigation");
+  }});
+  test("voice / temple directional and select keys confirm",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"車で自宅へ"));
+   AlertDialog dialog=f.confirm();
+   main(()->{
+    Button cancel=dialog.getButton(-2), start=dialog.getButton(-1);
+    ok(cancel.hasFocus(),"confirmation must focus cancel first");
+    int direction = cancel.getLeft() < start.getLeft() ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+    dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,direction));
+    dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,direction));
+    ok(start.hasFocus(),"temple navigation did not move focus");
+    dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_CENTER));
+    dialog.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_DPAD_CENTER));
+   });
+   await(()->f.started.get()==1,"select key did not start");
+   ok(f.mutations.get()==1,"select sent multiple starts");
+  }});
+  test("voice / misheard cancellation stays in confirmation",()->{try(Flow f=new Flow()){
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"車で自宅へ"));
+   await(()->f.status.getText().toString().contains("自宅まで、車で"),"confirmation absent");
+   main(()->{
+    EditText response = new EditText(host);
+    response.setText("ナビを終了");
+    set(f.owner,"input",response);
+    f.owner.sendCurrentText();
+   });
+   await(()->f.status.getText().toString().contains("返答を聞き取れません"),"unknown reply escaped confirmation");
+   ok(f.mutations.get()==0,"misheard reply stopped guidance");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"キャンセルしてください"));
+   await(()->f.status.getText().toString().contains("取り消しました"),"polite cancellation failed");
+   main(()->invoke(f.owner,"handleNavigationVoiceCommand",new Class[]{String.class},"はい"));
+   ok(f.mutations.get()==0,"cancelled confirmation started");
+  }});
+  test("voice / discussion and navigation commands",()->{
+   for(String utterance:new String[]{"車で自宅まで何分？","昨日は自転車で高円寺に行った","「車で自宅へ」と言った","自宅へ案内してくれる？","車で自宅へ行きたい","ナビを終了しないで"})ok(SpokenNavigationRequest.parse(utterance)==null,"conversation treated as a command");
+   ok(SpokenNavigationRequest.parse("高円寺駅までナビして").mode==-1,"missing mode not flagged");
+   ok(SpokenNavigationRequest.parse("自転車で高円寺駅へ").mode==1,"bicycle not recognized");
+  });
+  test("stop / reset without opening a destination",()->{try(Flow f=new Flow()){
+   main(()->{set(f.owner,"mapNavigationActive",true);invoke(f.owner,"showNavigationQuickDisplayMenu",new Class[]{});});
+   f.select("ナビをリセット");
+   await(()->field("navigationHudSuppressed").getBoolean(f.owner),"reset not applied");
+   main(()->{AlertDialog d=(AlertDialog)get(f.owner,"navigationDestinationDialog");ok(d==null||!d.isShowing(),"reset opened destination search");ok(!field("mapNavigationActive").getBoolean(f.owner),"navigation still active");});
+   ok(f.requests.equals(Collections.singletonList("navigation_action?action=stop"))&&f.started.get()==0,"reset sent the wrong command");
+  }});
+  test("arrival / reset closes navigation immediately",()->{try(Flow f=new Flow()){main(()->{
+   TextView hud=new TextView(host);
+   set(f.owner,"navigationHud",hud);set(f.owner,"mapNavigationActive",true);
+   invoke(f.owner,"showNavigationCompletion",new Class[]{String.class},"synthetic-arrival");
+   ok(hud.getVisibility()==View.GONE&&!field("mapNavigationActive").getBoolean(f.owner),"arrival left navigation visible");
+  });}});
   for(String action:new String[]{"board","alight","pause_guidance","resume_guidance","confirm_arrival","reject_arrival","mark_late"})test("action / "+action+" / send once",()->{try(Flow f=new Flow()){main(()->invoke(f.owner,"performGlassNavigationAction",new Class[]{String.class},action));if(action.equals("board"))f.select("合成バス");await(()->f.mutations.get()==1,"action not sent");f.idle();ok(f.requests.size()==(action.equals("board")?2:1)&&f.requests.get(f.requests.size()-1).contains("action="+action),"action retried or changed");}});
   test("action / response lost / no retry",()->{try(Flow f=new Flow()){f.failMutation=true;main(()->invoke(f.owner,"performGlassNavigationAction",new Class[]{String.class},"board"));f.select("合成バス");f.idle();ok(f.mutations.get()==1&&f.text().contains("自動で再送しません"),"action failure retried or hidden");}});
   test("malformed nested route / explicit error without crash",()->{try(Flow f=new Flow()){f.malformedNested=true;f.entry("saved");f.select("");f.idle();ok(f.text().contains("候補の内容を確認できません"),"nested invalid candidate left waiting");ok(f.mutations.get()==0,"malformed candidate committed");}});

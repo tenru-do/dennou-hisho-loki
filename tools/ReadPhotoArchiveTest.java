@@ -3,7 +3,7 @@ import java.io.*;import java.nio.file.*;
 public final class ReadPhotoArchiveTest{
  public static void main(String[] args)throws Exception{
   File dir=Files.createTempDirectory("loki-read-photo-").toFile();byte[] data={1,2,3,4};
-  try{PhotoArchive a=new PhotoArchive(dir,8,0);File read=a.saveRead(data,1700000000000L);a.save(data,1700000001000L);a.save(data,1700000002000L);
+  try{PhotoArchive a=new PhotoArchive(dir,8,0);File read=a.saveRead(data,1700000000000L);a.save(data,1700000001000L);boolean full=false;try{a.save(data,1700000002000L);}catch(IOException e){full=true;}if(!full||a.stats()[0]!=2)throw new AssertionError("archive pressure must stop without deleting READ or KEEP originals");
    if(!read.isFile()||a.pendingReadPhotos().length!=1||a.stats()[2]!=1)throw new AssertionError("READ not protected");
    a=new PhotoArchive(dir,8,0);if(a.pendingReadPhotos().length!=1)throw new AssertionError("pending lost on restart");
    if(ReadPhotoReceiptPolicy.verified(true,true,true,false,false,"id","id","sha","sha",4,4))throw new AssertionError("gallery failure acknowledged");

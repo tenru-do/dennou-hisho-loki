@@ -34,6 +34,11 @@ final class GoogleNavigationClient {
     }
     static String selectedDestinationCoordinates(String label) {
         double[] point = selectedDestinations.get(label);
+        if (point == null && label.matches("[-+0-9.]+,[-+0-9.]+")
+                && FavoriteDestinations.valid("目的地", label)) {
+            String[] coordinates = label.split(",");
+            point = new double[]{Double.parseDouble(coordinates[0]), Double.parseDouble(coordinates[1])};
+        }
         return point == null ? "" : point[0] + "," + point[1];
     }
     private static JSONObject destinationWaypoint(Context context, String label) throws Exception {
@@ -204,16 +209,25 @@ final class GoogleNavigationClient {
     }
     static JSONArray routes(Context c,double lat,double lng,String destination,String mode,boolean alternatives)throws Exception {return routes(c,lat,lng,destination,mode,alternatives,false);}
     static JSONArray routes(Context c,double lat,double lng,String destination,String mode,boolean alternatives,boolean busOnly)throws Exception {
+        return routes(c,lat,lng,destination,mode,alternatives,busOnly,0);
+    }
+    static JSONArray routes(Context c,double lat,double lng,String destination,String mode,boolean alternatives,boolean busOnly,long arriveBy)throws Exception {
+        return routes(c,lat,lng,destination,mode,alternatives,busOnly,arriveBy,false);
+    }
+    static JSONArray routes(Context c,double lat,double lng,String destination,String mode,boolean alternatives,boolean busOnly,long arriveBy,boolean avoidHighways)throws Exception {
         reserve(c, "routes", 50, 3);
         String travel = RoutesRequestPolicy.mode(mode);
         JSONObject point = new JSONObject().put("latitude", lat).put("longitude", lng);
         JSONObject body = new JSONObject().put("origin", new JSONObject().put("location", new JSONObject().put("latLng", point)))
                 .put("destination", destinationWaypoint(c, destination)).put("travelMode", travel)
                 .put("languageCode", "ja-JP").put("units", "METRIC");
+        if (avoidHighways && "DRIVE".equals(travel))
+            body.put("routeModifiers", new JSONObject().put("avoidHighways", true));
         String fields = RoutesRequestPolicy.mask(travel);
         if ("TRANSIT".equals(travel)) {
             body.put("computeAlternativeRoutes", alternatives);
-            body.put("departureTime", java.time.Instant.now().toString());
+            if (arriveBy > 0) body.put("arrivalTime", java.time.Instant.ofEpochMilli(arriveBy).toString());
+            else body.put("departureTime", java.time.Instant.now().toString());
             if(busOnly)body.put("transitPreferences",new JSONObject().put("allowedTravelModes",new JSONArray().put("BUS")));
         }
         android.util.Log.d("LokiRoutesApi", "request mode=" + travel);
@@ -232,7 +246,7 @@ final class GoogleNavigationClient {
             GooglePolyline.mergeStepsOrOverview(route);
         }
         }
-        return routes;
+        return NavigationTransitValidity.filter(routes,System.currentTimeMillis());
     }
     private static synchronized String session(Context c) throws Exception {
         if (session.length() > 0 && System.currentTimeMillis() < sessionExpires - 60000) return session;

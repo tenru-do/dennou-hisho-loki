@@ -3,6 +3,7 @@ import android.content.Context;import android.graphics.*;import java.io.*;
 /** One opaque source image is moved toward its neighbour; two silhouettes are never composited. */
 final class FullBodyMorphRenderer {
  static final int COLUMNS=48,ROWS=96;static final String ASSET="loki_transition_flow_v486.bin";
+ float[] drawnVertices(){return vertices;}
  private volatile boolean loaded;private long[] keys=new long[0];private float[][] fields=new float[0][];
  private final float[] vertices=new float[(COLUMNS+1)*(ROWS+1)*2];
  private long cachedKey=Long.MIN_VALUE;private float[] cachedField;

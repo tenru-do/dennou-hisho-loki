@@ -1,7 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Serial,[string]$Adb=(Join-Path $env:LOCALAPPDATA 'Android/Sdk/platform-tools/adb.exe'),[string]$OutputFile)
 $ErrorActionPreference='Stop'
 $model=(& $Adb -s $Serial shell getprop ro.product.model | Out-String).Trim()
-if($LASTEXITCODE -ne 0 -or $model -ne 'RG-glasses'){throw 'Expected connected Rokid glasses; refusing other target'}
+if($LASTEXITCODE -ne 0 -or $model -notin @('RG-glasses', 'RG_glasses')){throw 'Expected connected Rokid glasses; refusing other target'}
 $package=& $Adb -s $Serial shell dumpsys package com.example.rokidkeyboardbridge
 $version=[regex]::Match(($package -join "`n"),'versionCode=(\d+)').Groups[1].Value
 $appPid=(& $Adb -s $Serial shell pidof com.example.rokidkeyboardbridge | Out-String).Trim()

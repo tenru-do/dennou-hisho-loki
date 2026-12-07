@@ -40,7 +40,7 @@ final class PhotoArchive {
   int count=0;for(File f:photos())if(time(f)>=now-BEFORE&&time(f)<=now){if(!marker(f).exists()&&!marker(f).createNewFile())throw new IOException("保護に失敗");count++;}return count;
  }
  synchronized File[] entries(){return photos();}
- synchronized void preflightCapture()throws IOException{if(root.getUsableSpace()<reserve&&photos().length==0)throw new IOException("保存容量不足：撮影を開始できません（空き1GB以上が必要）");}
+ synchronized void preflightCapture()throws IOException{if(root.getUsableSpace()<reserve||stats()[1]>=limit)throw new IOException("保存容量不足：撮影を開始できません（空き1GB以上が必要）");}
 
  synchronized void metadata(File file,byte[] value)throws IOException{
   if(!file.getCanonicalFile().getParentFile().equals(root.getCanonicalFile())||value.length>4096||cipher==null)throw new IOException("invalid metadata");
@@ -135,13 +135,9 @@ final class PhotoArchive {
   if(jpeg==null||jpeg.length<4)throw new IOException("撮影データなし");
   if(cipher!=null){try{jpeg=cipher.encrypt(jpeg);}catch(Exception e){throw new IOException("写真の暗号化に失敗",e);}}
   File[] existing=photos();long bytes=0;for(File f:existing)bytes+=f.length();
-  // READ is an additional review copy. It must not evict older originals to make room.
-  if(readPhoto&&(bytes+jpeg.length>limit||root.getUsableSpace()<reserve+jpeg.length))throw new IOException("READ写真の保存容量不足：既存の写真は削除しません");
-  for(File f:existing){if(bytes+jpeg.length<=limit&&root.getUsableSpace()>=reserve+jpeg.length)break;
-   if(marker(f).exists()||time(f)<=keepUntil&&time(f)>=keepUntil-AFTER-BEFORE)continue;
-   long size=f.length();if(!f.delete())throw new IOException("古い写真を削除できません");bytes-=size;new File(root,f.getName()+".meta.gcm").delete();
-  }
-  if(bytes+jpeg.length>limit||root.getUsableSpace()<reserve+jpeg.length)throw new IOException("保存容量不足：保護写真は削除しません");
+  // Storage pressure stops capture; only explicit user deletion may remove originals.
+  if(bytes+jpeg.length>limit||root.getUsableSpace()<reserve+jpeg.length)
+   throw new IOException("保存容量不足：撮影停止。既存の写真は削除しません");
   String name=String.format(Locale.US,"%013d-%s.jpg",timestamp,UUID.randomUUID())+(cipher==null?"":".gcm");File target=new File(root,name),tmp=new File(root,name+".tmp");
   try(FileOutputStream out=new FileOutputStream(tmp)){out.write(jpeg);out.getFD().sync();}
   if(timestamp<=keepUntil||readPhoto){if(!marker(target).createNewFile())throw new IOException("写真を保護できません");}

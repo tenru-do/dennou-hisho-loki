@@ -20,6 +20,15 @@ public final class PhoneNavigationUiChecks {
  }
  static void test(String n,Work w){try{w.run();cases.put(new JSONObject().put("name","phone / "+n).put("pass",true));}catch(Throwable t){while(t.getCause()!=null)t=t.getCause();try{cases.put(new JSONObject().put("name","phone / "+n).put("pass",false).put("failure",t.toString()));}catch(Exception ignored){}}}
  public static JSONArray run(Context c,Activity h)throws Exception{base=c;host=h;cases=new JSONArray();
+ test("reset clears the active phone route",()->{try(Flow f=new Flow("walking")){main(()->{
+  SharedPreferences preferences=(SharedPreferences)call(f.owner,"getPreferences",new Class[]{});
+  preferences.edit().putString("map_route_destination","synthetic").putString("map_route_points","[[0,0],[0,0.01]]").commit();
+  put(f.owner,"navigationLastPacket",new JSONObject().put("navigationActive",true));
+  JSONObject result=(JSONObject)call(f.owner,"stopNavigationFromGlass",new Class[]{});
+  ok(result.getBoolean("lokiNavigationStopped")&&result.getBoolean("suppressed"),"phone did not acknowledge reset");
+  ok(!preferences.contains("map_route_destination")&&!preferences.contains("map_route_points"),"phone retained the old route");
+  ok(get(f.owner,"navigationLastPacket")==null,"phone retained the old guidance packet");
+ });}});
  for(String mode:new String[]{"walking","bicycling","driving","transit"}){
  test(mode+" shared select-confirm-start",()->{try(Flow f=new Flow(mode)){f.enter("shared");f.choose();f.positive();await(()->f.starts.get()==1,"start absent");ok(f.reads.get()==1,"unexpected provider requery");}});
  test(mode+" shared back cancels",()->{try(Flow f=new Flow(mode)){f.enter("shared");f.choose();main(()->f.dialog("navigationConfirmDialog").cancel());ok(f.starts.get()==0,"cancel started");await(()->f.text().contains("取り消し"),"cancel outcome absent");}});
