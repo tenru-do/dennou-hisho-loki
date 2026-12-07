@@ -270,7 +270,7 @@ public final class MainActivity extends Activity {
     private volatile long navigationCompletedUntil;
     private final NavigationSmoothMetrics navigationSmoothMetrics=new NavigationSmoothMetrics();private final NavigationLatestJob navigationSavedPreviewJob=new NavigationLatestJob();private final NavigationSearchEpoch navigationSavedSearchEpoch=new NavigationSearchEpoch();private AlertDialog navigationLoadingDialog,navigationChoicesDialog,navigationConfirmDialog;private boolean navigationNativeCommitting;private String navigationNativeSearchKey="";
     private volatile JSONObject navigationLastPacket;
-    private final NavigationPocketRoute navigationPocketRoute=new NavigationPocketRoute();private TextView navigationRideHeadingLine;
+    private final NavigationPocketRoute navigationPocketRoute=new NavigationPocketRoute();private TextView navigationRideHeadingLine;private Button navigationConnectionButton;
     private volatile long navigationResumingAt,navigationArrivalPendingAt,navigationArrivalDismissUntil;
     private volatile String navigationArrivalPendingDestination="";
     private boolean sharedChoicesStairs;
@@ -1235,7 +1235,7 @@ public final class MainActivity extends Activity {
         });
         navigationRow.addView(searchAddress, new LinearLayout.LayoutParams(0, -2, 1f));
         navigation.addView(navigationRow);
-        LinearLayout commuteShortcuts=new LinearLayout(this);for(String kind:new String[]{"outbound","return"}){Button shortcut=new Button(this);shortcut.setText(kind.equals("return")?"帰りのルート":"行きのルート");shortcut.setOnClickListener(v->navigationFeedback(()->{if(navigationNativeCommitting)return;cancelSavedNavigationPreview();SavedNavigationRoutesDialog.shortcut(this,kind,(id,revision,index)->showSavedNavigationPreview(id,revision,index));}));commuteShortcuts.addView(shortcut,new LinearLayout.LayoutParams(0,-2,1));}navigation.addView(commuteShortcuts,0);navigationRideHeadingLine=new TextView(this);navigationRideHeadingLine.setTextSize(24);navigationRideHeadingLine.setVisibility(View.GONE);navigation.addView(navigationRideHeadingLine,1);Button pocket=new Button(this);pocket.setText("保存経路を確認（通信不要・閲覧専用）");pocket.setOnClickListener(v->navigationFeedback(()->navigationPocketRoute.show(this)));navigation.addView(pocket,2);Button cues=new Button(this);cues.setText("徒歩・自転車の通知タイミングと表示");cues.setOnClickListener(v->navigationFeedback(()->NavigationExperienceSettings.show(this)));navigation.addView(cues,3);Button responseTimes=new Button(this);responseTimes.setText("ナビの応答時間");responseTimes.setOnClickListener(v->navigationSmoothMetrics.show(this));navigation.addView(responseTimes,4);
+        LinearLayout commuteShortcuts=new LinearLayout(this);for(String kind:new String[]{"outbound","return"}){Button shortcut=new Button(this);shortcut.setText(kind.equals("return")?"帰りのルート":"行きのルート");shortcut.setOnClickListener(v->navigationFeedback(()->{if(navigationNativeCommitting)return;cancelSavedNavigationPreview();SavedNavigationRoutesDialog.shortcut(this,kind,(id,revision,index)->showSavedNavigationPreview(id,revision,index));}));commuteShortcuts.addView(shortcut,new LinearLayout.LayoutParams(0,-2,1));}navigation.addView(commuteShortcuts,0);navigationRideHeadingLine=new TextView(this);navigationRideHeadingLine.setTextSize(14);navigationRideHeadingLine.setVisibility(View.GONE);navigation.addView(navigationRideHeadingLine,1);Button pocket=new Button(this);pocket.setText("保存経路を確認（通信不要・閲覧専用）");pocket.setOnClickListener(v->navigationFeedback(()->navigationPocketRoute.show(this)));navigation.addView(pocket,2);Button cues=new Button(this);cues.setText("徒歩・自転車の通知タイミングと表示");cues.setOnClickListener(v->navigationFeedback(()->NavigationExperienceSettings.show(this)));navigation.addView(cues,3);Button responseTimes=new Button(this);responseTimes.setText("ナビの応答時間");responseTimes.setOnClickListener(v->navigationSmoothMetrics.show(this));navigation.addView(responseTimes,4);
         Button savedPlans=new Button(this);savedPlans.setText("よく使うルート・区間指定");savedPlans.setOnClickListener(v->navigationFeedback(()->{if(navigationNativeCommitting)return;cancelSavedNavigationPreview();SavedNavigationRoutesDialog.show(this,(id,revision,index)->showSavedNavigationPreview(id,revision,index));}));navigation.addView(savedPlans);
         for(String kind:new String[]{"next","stops","alight"}){Button question=new Button(this);question.setText(kind.equals("next")?"次は？":kind.equals("stops")?"あと何駅？":"どこで降りる？");question.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("現在のナビを確認").setMessage(NavigationQuickAnswer.answer(navigationLastPacket,kind,System.currentTimeMillis())).setPositiveButton("閉じる",null).show());navigation.addView(question);}
         Button places=new Button(this);places.setText("出口・駐輪場所の写真とメモ");places.setOnClickListener(v->{if(navigationLandmarksUi==null)navigationLandmarksUi=new NavigationLandmarksUi(this,()->getBestAvailableLocation());navigationLandmarksUi.show();});navigation.addView(places);
@@ -1359,7 +1359,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout navPage=PhoneWorkspaceLayout.panel(this);PhoneWorkspaceLayout.heading(this,navPage,"ナビ","目的地と移動手段を選んで開始します。案内はメガネに表示します。");
         Button calendarDestination=new Button(this);calendarDestination.setText("予定から目的地（今日・明日）");calendarDestination.setOnClickListener(v->showCalendarNavigation());PhoneWorkspaceLayout.add(navPage,calendarDestination);
-        PhoneWorkspaceLayout.add(navPage,navigationRideHeadingLine);PhoneWorkspaceLayout.add(navPage,destinationRow);PhoneWorkspaceLayout.add(navPage,modes);PhoneWorkspaceLayout.add(navPage,mileOptions);
+        PhoneWorkspaceLayout.add(navPage,navigationRideHeadingLine);navigationConnectionButton=new Button(this);navigationConnectionButton.setText("次の便を確認（予定時刻経過）");navigationConnectionButton.setVisibility(View.GONE);navigationConnectionButton.setOnClickListener(v->showNextConnectionReview());PhoneWorkspaceLayout.add(navPage,navigationConnectionButton);Button tripFeedback=new Button(this);tripFeedback.setText("移動の振り返り");tripFeedback.setOnClickListener(v->NavigationFeedbackDialog.show(this));PhoneWorkspaceLayout.add(navPage,tripFeedback);Button undoBoard=new Button(this);undoBoard.setText("直前の乗車確認を取り消す");undoBoard.setOnClickListener(v->{final String trip=multimodalJourney==null?"":multimodalJourney.sessionId;new AlertDialog.Builder(this).setTitle("乗車確認を取り消しますか？").setMessage("間違って乗車したと伝えた場合に、乗車前の案内へ戻します。実際に降車した場合は降車確認を使ってください。").setPositiveButton("乗車前へ戻す",(d,w)->{try{if(multimodalJourney==null||!multimodalJourney.sessionId.equals(trip))throw new Exception("経路が変わりました。開き直してください");JSONObject result=navigationControl("undo_board");updateStatus("乗車確認",result.optString("message"));}catch(Exception e){updateStatus("取り消せません",e.getMessage());}}).setNegativeButton("戻る",null).show();});PhoneWorkspaceLayout.add(navPage,undoBoard);PhoneWorkspaceLayout.add(navPage,destinationRow);PhoneWorkspaceLayout.add(navPage,modes);PhoneWorkspaceLayout.add(navPage,mileOptions);
         startNavigation.setText("この目的地でナビ開始");startNavigation.setTextSize(15);startNavigation.setMinHeight(Math.round(48*getResources().getDisplayMetrics().density));PhoneWorkspaceLayout.add(navPage,startNavigation);PhoneWorkspaceLayout.add(navPage,navigationHudButton);
         LinearLayout savedRoutes=PhoneWorkspaceLayout.panel(this);PhoneWorkspaceLayout.add(savedRoutes,commuteShortcuts);PhoneWorkspaceLayout.add(savedRoutes,savedPlans);PhoneWorkspaceLayout.add(savedRoutes,nextSaved);PhoneWorkspaceLayout.add(savedRoutes,missedSaved);
         addPhoneFoldSection(navPage,"よく使うルート",savedRoutes);
@@ -1718,7 +1718,7 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showCalendarNavigation(){final String before=navigationDestinationInput.getText().toString();CalendarNavigationDialog.show(this,event->{if(!before.equals(navigationDestinationInput.getText().toString())){updateStatus("入力中の目的地を保持しました","目的地が変わりました。予定を選び直してください");return;}stagedNavigationRoute=null;stagedNavigationDestination="";navigationDestinationInput.setTag(null);navigationDestinationInput.setText(event.optString("location"));updateStatus("予定の場所をセットしました","移動手段を選び、ナビ開始で場所・経路を確認してください。まだ案内は開始していません");});}
+    private void showCalendarNavigation(){final String before=navigationDestinationInput.getText().toString();CalendarNavigationDialog.show(this,event->{if(!before.equals(navigationDestinationInput.getText().toString())){updateStatus("入力中の目的地を保持しました","目的地が変わりました。予定を選び直してください");return;}NavigationEntranceDialog.showDestination(this,event.optString("location"),(label,address)->{if(!before.equals(navigationDestinationInput.getText().toString())){updateStatus("目的地を保持しました","候補確認中に目的地が変わりました。予定を選び直してください");return;}rememberCalendarNavigation(event);GoogleNavigationClient.rememberDestination(label,address);stagedNavigationRoute=null;stagedNavigationDestination="";navigationDestinationInput.setTag(null);navigationDestinationInput.setText(label);updateStatus("予定の施設候補をセットしました","移動手段と経路を確認して開始してください。まだ案内は開始していません");});});}
     private void launchGoogleMapsNavigation() {
         Log.d("LokiGoogleNav", "map_start_clicked mode=" + navigationMode());
         updateStatus("MAPナビ開始", "目的地を確認しています");
@@ -1782,13 +1782,31 @@ public final class MainActivity extends Activity {
     private volatile JSONObject stagedNavigationRoute, selectedNavigationRoute;
     private volatile String stagedNavigationDestination="",selectedNavigationDestination="";
     private volatile Location sharedChoicesOrigin;private final NavigationSearchEpoch navigationSharedChoicesEpoch=new NavigationSearchEpoch(),navigationGenericPlacesEpoch=new NavigationSearchEpoch();
+    private boolean sharedChoicesAvoidHighways;
     private JSONObject sharedNavigationRouteChoices(String destination,String mode)throws Exception {return sharedNavigationRouteChoices(destination,mode,false);}
     private JSONObject sharedNavigationRouteChoices(String destination,String mode,boolean nowOnly)throws Exception {return sharedNavigationRouteChoices(destination,mode,nowOnly,false);}
     private JSONObject sharedNavigationRouteChoices(String destination,String mode,boolean nowOnly,boolean alternative)throws Exception {
+        return sharedNavigationRouteChoices(destination,mode,nowOnly,alternative,false);
+    }
+    private JSONObject sharedNavigationRouteChoices(String destination,String mode,boolean nowOnly,boolean alternative,boolean avoidHighways)throws Exception {
         long request=navigationSharedChoicesEpoch.begin();String context=savedNavigationContext();boolean stairs=getSharedPreferences("loki_navigation_controls",0).getBoolean("avoidStairs",false);String point=GoogleNavigationClient.selectedDestinationCoordinates(destination);if(point.isEmpty()){GoogleNavigationClient.destinationCoordinates(this,destination);point=GoogleNavigationClient.selectedDestinationCoordinates(destination);}Location origin=getBestAvailableLocation();if(origin==null||System.currentTimeMillis()-origin.getTime()>180000)throw new Exception("google_current_location_unavailable");
-        synchronized(navigationRouteChoices){navigationSharedChoicesEpoch.require(request);if(stairs!=sharedChoicesStairs||nowOnly){navigationRouteChoices.clear();sharedChoicesOrigin=null;}sharedChoicesStairs=stairs;JSONObject cached=navigationRouteChoices.cached(destination,mode,point,System.currentTimeMillis());Location cachedOrigin=sharedChoicesOrigin;if(cached!=null&&cachedOrigin!=null&&origin.distanceTo(cachedOrigin)<=200)return cached.put("originLatitude",cachedOrigin.getLatitude()).put("originLongitude",cachedOrigin.getLongitude()).put("stairsNotice",(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":"")));}
-        JSONArray choices;long started=System.nanoTime();try{choices="transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?NavitimeNavigationClient.choices(this,origin.getLatitude(),origin.getLongitude(),destination,nowOnly):GoogleNavigationClient.routes(this,origin.getLatitude(),origin.getLongitude(),destination,mode,true);}finally{navigationSmoothMetrics.mark("searchProvider",started);}if(alternative)choices=NavigationAlternativePolicy.requireDistinct(choices,selectedNavigationRoute);
-        synchronized(navigationRouteChoices){navigationSharedChoicesEpoch.require(request);if(!context.equals(savedNavigationContext()))throw new Exception("検索中に案内状態が変わりました。選び直してください");JSONObject published=navigationRouteChoices.publish(destination,mode,point,choices,System.currentTimeMillis());sharedChoicesOrigin=new Location(origin);return published.put("originLatitude",origin.getLatitude()).put("originLongitude",origin.getLongitude()).put("stairsNotice",(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":"")));}
+        synchronized(navigationRouteChoices){navigationSharedChoicesEpoch.require(request);if(stairs!=sharedChoicesStairs||avoidHighways!=sharedChoicesAvoidHighways||nowOnly){navigationRouteChoices.clear();sharedChoicesOrigin=null;}sharedChoicesStairs=stairs;sharedChoicesAvoidHighways=avoidHighways;JSONObject cached=navigationRouteChoices.cached(destination,mode,point,System.currentTimeMillis());Location cachedOrigin=sharedChoicesOrigin;if(cached!=null&&cachedOrigin!=null&&origin.distanceTo(cachedOrigin)<=200)return decorateCalendarChoices(cached,destination).put("originLatitude",cachedOrigin.getLatitude()).put("originLongitude",cachedOrigin.getLongitude()).put("stairsNotice",(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":"")));}
+        JSONArray choices;long started=System.nanoTime();try{choices="transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?NavitimeNavigationClient.choices(this,origin.getLatitude(),origin.getLongitude(),destination,nowOnly):GoogleNavigationClient.routes(this,origin.getLatitude(),origin.getLongitude(),destination,mode,true,false,0,avoidHighways);}finally{navigationSmoothMetrics.mark("searchProvider",started);}if(alternative)choices=NavigationAlternativePolicy.requireDistinct(choices,selectedNavigationRoute);
+        if (avoidHighways) {
+            JSONObject current = navigationLastPacket;
+            double remaining = current == null ? -1 : current.optDouble("remainingSeconds", -1);
+            for (int i = 0; i < choices.length(); i++) {
+                JSONObject candidate = choices.getJSONObject(i);
+                candidate.put("lokiAvoidHighways", true);
+                double seconds = TransitJourney.duration(candidate.optString("duration"));
+                if (remaining > 0 && seconds > 0) {
+                    long delta = Math.round((seconds - remaining) / 60);
+                    candidate.put("lokiBufferWarning", delta == 0 ? "今の経路と所要時間はほぼ同じ"
+                            : "今の経路より約" + Math.abs(delta) + "分" + (delta > 0 ? "長い" : "短い"));
+                }
+            }
+        }
+        synchronized(navigationRouteChoices){navigationSharedChoicesEpoch.require(request);if(!context.equals(savedNavigationContext()))throw new Exception("検索中に案内状態が変わりました。選び直してください");JSONObject published=navigationRouteChoices.publish(destination,mode,point,choices,System.currentTimeMillis());sharedChoicesOrigin=new Location(origin);return decorateCalendarChoices(published,destination).put("originLatitude",origin.getLatitude()).put("originLongitude",origin.getLongitude()).put("stairsNotice",(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":"")));}
     }
     private JSONObject sharedNavigationBusChoices(String destination)throws Exception {
         Location origin=getBestAvailableLocation();if(origin==null||System.currentTimeMillis()-origin.getTime()>180000)throw new Exception("google_current_location_unavailable");
@@ -1806,7 +1824,7 @@ public final class MainActivity extends Activity {
         if(navigationNativeCommitting)return;final String destination=normalizeNavigationDestination(navigationDestinationInput.getText().toString());Object tag=navigationDestinationInput.getTag();final String label=tag instanceof JSONObject?((JSONObject)tag).optString("name",destination):destination,mode=navigationMode();String key="shared|"+label+"|"+mode+"|"+nowOnly+"|"+busOnly;if(key.equals(navigationNativeSearchKey)&&navigationLoadingDialog!=null&&navigationLoadingDialog.isShowing())return;cancelSavedNavigationPreview();navigationNativeSearchKey=key;final long started=System.nanoTime();android.app.ProgressDialog loading=new android.app.ProgressDialog(navigationNativeOwner());loading.setMessage("ロキ共通の経路を確認中…");loading.setCancelable(true);loading.setOnCancelListener(d->cancelSavedNavigationPreview());loading.show();navigationLoadingDialog=loading;watchNativeNavigationPreview(loading,navigationNativeSearchKey);android.view.Choreographer.getInstance().postFrameCallback(frame->navigationSmoothMetrics.mark("actionFrame",started));
         navigationSavedPreviewJob.submit(()->{if(navigationNativeEnvironment!=null)return navigationNativeEnvironment.request.run("shared",label);if(!label.equals(destination)&&GoogleNavigationClient.selectedDestinationCoordinates(label).isEmpty()){double[] xy=geocodeNavigationDestination(destination);if(xy==null)throw new Exception("navigation_destination_unavailable");Address address=new Address(Locale.JAPAN);address.setLatitude(xy[0]);address.setLongitude(xy[1]);GoogleNavigationClient.rememberDestination(label,address);}return busOnly?sharedNavigationBusChoices(label):sharedNavigationRouteChoices(label,mode,nowOnly);},(ticket,value,error)->runOnUiThread(()->{
           if(!navigationSavedPreviewJob.current(ticket)||isFinishing()||isDestroyed())return;loading.dismiss();if(navigationLoadingDialog==loading)navigationLoadingDialog=null;navigationSmoothMetrics.mark("searchTotal",started);if(error!=null){updateStatus("経路候補を取得できません",error.getMessage());return;}if(!mode.equals(navigationMode())||!destination.equals(normalizeNavigationDestination(navigationDestinationInput.getText().toString()))){cancelSavedNavigationPreview();updateStatus("検索条件が変わりました","新しい条件で候補を取り直してください。案内は開始していません");return;}
-          try{JSONObject response=(JSONObject)value;JSONArray choices=response.getJSONArray("choices");if(choices.length()==0)throw new Exception("経路候補がありません。条件を確認して選び直してください");updateStatus("経路を選んでください","確認するまで新しい案内は開始しません");boolean stairs=getSharedPreferences("loki_navigation_controls",0).getBoolean("avoidStairs",false);String[] labels=new String[choices.length()];for(int i=0;i<labels.length;i++)labels[i]=choices.getJSONObject(i).getString("label");navigationChoicesDialog=new AlertDialog.Builder(navigationNativeOwner()).setTitle("ロキ共通の経路を選択").setItems(labels,(d,which)->{try{if(!navigationSavedPreviewJob.current(ticket))return;String candidateId=choices.getJSONObject(which).getString("id");JSONObject preview=navigationRouteChoices.select(candidateId,label,mode,GoogleNavigationClient.selectedDestinationCoordinates(label),System.currentTimeMillis());java.util.concurrent.atomic.AtomicBoolean once=new java.util.concurrent.atomic.AtomicBoolean();navigationConfirmDialog=new AlertDialog.Builder(navigationNativeOwner()).setTitle("出発前に経路を確認").setMessage(NavigationTripReview.text(preview)+"\n"+(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":""))).setPositiveButton("この経路で開始",(a,w)->{try{if(!navigationSavedPreviewJob.current(ticket)||!once.compareAndSet(false,true)||stairs!=getSharedPreferences("loki_navigation_controls",0).getBoolean("avoidStairs",false)||!mode.equals(navigationMode())||!destination.equals(normalizeNavigationDestination(navigationDestinationInput.getText().toString())))throw new Exception("changed");stagedNavigationRoute=navigationRouteChoices.select(candidateId,label,mode,GoogleNavigationClient.selectedDestinationCoordinates(label),System.currentTimeMillis());stagedNavigationDestination=label;navigationDestinationInput.setText(label);startReviewedNativeNavigation();}catch(Exception changed){updateStatus("経路を選び直してください","条件が変わったか、候補の期限が切れました。重複して送信しません。");}}).setNegativeButton("キャンセル",(cancelDialog,cancelButton)->cancelSavedNavigationPreview()).setOnCancelListener(cancelledDialog->cancelSavedNavigationPreview()).show();}catch(Exception expired){updateStatus("経路選択の期限切れ","再検索してください");}}).setNegativeButton("キャンセル",(cancelDialog,cancelButton)->cancelSavedNavigationPreview()).setOnCancelListener(cancelledDialog->cancelSavedNavigationPreview()).show();}catch(Exception invalid){updateStatus("候補を確認できません",invalid.getMessage());}
+          try{JSONObject response=(JSONObject)value;JSONArray choices=response.getJSONArray("choices");if(choices.length()==0)throw new Exception("経路候補がありません。条件を確認して選び直してください");updateStatus("経路を選んでください","確認するまで新しい案内は開始しません");boolean stairs=getSharedPreferences("loki_navigation_controls",0).getBoolean("avoidStairs",false);String[] labels=new String[choices.length()];for(int i=0;i<labels.length;i++)labels[i]=choices.getJSONObject(i).getString("label");navigationChoicesDialog=new AlertDialog.Builder(navigationNativeOwner()).setTitle("ロキ共通の経路を選択").setItems(labels,(d,which)->{try{if(!navigationSavedPreviewJob.current(ticket))return;String candidateId=choices.getJSONObject(which).getString("id");JSONObject preview=navigationRouteChoices.select(candidateId,label,mode,GoogleNavigationClient.selectedDestinationCoordinates(label),System.currentTimeMillis());java.util.concurrent.atomic.AtomicBoolean once=new java.util.concurrent.atomic.AtomicBoolean();navigationConfirmDialog=new AlertDialog.Builder(navigationNativeOwner()).setTitle("出発前に経路を確認").setMessage(NavigationTripReview.text(preview)+"\n"+calendarArrivalNotice(label,TransitJourney.duration(preview.optString("duration")))+"\n"+(NavigationTripReview.stairs(stairs,"transit".equals(mode)&&NavitimeNavigationClient.enabled(this))+("transit".equals(mode)&&NavitimeNavigationClient.enabled(this)?"\nこの検索サービスは路線バスを取得できません。バスは「バス中心で探す」を選んでください。":""))).setPositiveButton("この経路で開始",(a,w)->{try{if(!navigationSavedPreviewJob.current(ticket)||!once.compareAndSet(false,true)||stairs!=getSharedPreferences("loki_navigation_controls",0).getBoolean("avoidStairs",false)||!mode.equals(navigationMode())||!destination.equals(normalizeNavigationDestination(navigationDestinationInput.getText().toString())))throw new Exception("changed");stagedNavigationRoute=navigationRouteChoices.select(candidateId,label,mode,GoogleNavigationClient.selectedDestinationCoordinates(label),System.currentTimeMillis());stagedNavigationDestination=label;navigationDestinationInput.setText(label);startReviewedNativeNavigation();}catch(Exception changed){updateStatus("経路を選び直してください","条件が変わったか、候補の期限が切れました。重複して送信しません。");}}).setNegativeButton("キャンセル",(cancelDialog,cancelButton)->cancelSavedNavigationPreview()).setOnCancelListener(cancelledDialog->cancelSavedNavigationPreview()).show();}catch(Exception expired){updateStatus("経路選択の期限切れ","再検索してください");}}).setNegativeButton("キャンセル",(cancelDialog,cancelButton)->cancelSavedNavigationPreview()).setOnCancelListener(cancelledDialog->cancelSavedNavigationPreview()).show();}catch(Exception invalid){updateStatus("候補を確認できません",invalid.getMessage());}
         }));
     }
 
@@ -1898,7 +1916,7 @@ public final class MainActivity extends Activity {
             if(!"transit".equals(mode)) {
                 String coordinate=GoogleNavigationClient.selectedDestinationCoordinates(destination);
                 String nativeMode="walking".equals(mode)?"w":"bicycling".equals(mode)?"b":"d";
-                directions=Uri.parse("google.navigation:q="+Uri.encode(coordinate.isEmpty()?destination:coordinate)+"&mode="+nativeMode);
+                directions=Uri.parse("google.navigation:q="+Uri.encode(coordinate.isEmpty()?destination:coordinate)+"&mode="+nativeMode+(chosen!=null&&chosen.optBoolean("lokiAvoidHighways")?"&avoid=h":""));
             }
             intent = new Intent(Intent.ACTION_VIEW, directions);
             intent.setPackage("com.google.android.apps.maps");
@@ -2004,20 +2022,27 @@ public final class MainActivity extends Activity {
         String recovery=navigationRouteTimedOut()?"経路検索が時間切れです。前の検索を終了中です。":navigationRouteFetchInFlight?"経路を再探索中です。更新前の曲がり角は読み上げません。":navigationDeviation.status();
         health.put("guidancePositionConfirmed",fresh).put("recoveryMessage",recovery);health.put("message",health.getString("message")+(recovery.isEmpty()?"":"\n"+recovery)+(fresh?"":"\n位置未確認：曲がり角・降車の音声案内は保留します"));return health;
     }
-    private boolean manualNavigationArrival(){return getSharedPreferences("loki_navigation_controls",0).getBoolean("manualArrival",true);}
+    private long navigationCalendarStart;private String navigationCalendarPlace="";private final NavigationWalkProgress navigationCycleProgress=new NavigationWalkProgress(20);
+    private void rememberCalendarNavigation(JSONObject event){if(event==null)return;navigationCalendarStart=event.optBoolean("allDay")?0:event.optLong("begin",0);navigationCalendarPlace=event.optString("location");}
+    private String calendarArrivalNotice(String destination,double seconds){return CalendarArrivalNotice.matches(navigationCalendarPlace,destination)?CalendarArrivalNotice.text(navigationCalendarStart,seconds,System.currentTimeMillis()):"";}
+    private JSONObject decorateCalendarChoices(JSONObject out,String destination)throws Exception{JSONArray rows=out.optJSONArray("choices");if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String note=calendarArrivalNotice(destination,row.optDouble("durationSeconds",-1));if(!note.isEmpty())row.put("review",row.optString("review")+"\n"+note);}return out;}
+    private boolean manualNavigationArrival(){if(!selectedEntryName.isEmpty()&&selectedEntryDestination.equals(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,"")))return true;return getSharedPreferences("loki_navigation_controls",0).getBoolean("manualArrival",true);}
     private void noteNavigationArrival(String destination){if(System.currentTimeMillis()<navigationArrivalDismissUntil||destination==null||destination.isEmpty())return;navigationArrivalPendingDestination=destination;navigationArrivalPendingAt=System.currentTimeMillis();}
     private JSONObject navigationControl(String action)throws Exception{
         String destination=getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,"");String mode=navigationMode();
         if(action.equals("pause_guidance")){if(navigationLastPacket==null||!navigationLastPacket.optBoolean("navigationActive"))throw new Exception("案内中の経路がありません。目的地と経路を確認してください");NavigationRestState.pause(this,destination,mode,GoogleNavigationClient.selectedDestinationCoordinates(destination));navigationResumingAt=0;return new JSONObject().put("ok",true).put("message","ロキのナビを一時停止しました。Googleマップ側の音声設定は別です。");}
         if(action.equals("resume_guidance")){JSONObject rest=NavigationRestState.read(this);if(!NavigationRestState.matches(rest,destination,mode))throw new Exception("一時停止した目的地と現在の目的地を確認してください");if(navigationDestinationInput==null||!NavigationTripReview.inputBound(destination,normalizeNavigationDestination(navigationDestinationInput.getText().toString())))throw new Exception("入力中の目的地が変わっています。一時停止した目的地を確認してください");if(rest.optBoolean("needsReview"))throw new Exception("一時停止の記録が古いため、目的地を選び直して開始してください");setNavigationHudSuppressed(false);if("transit".equals(mode)){runOnUiThread(()->showSharedNavigationRouteChoices(true));return new JSONObject().put("ok",true).put("message","スマホで現在時刻の経路候補を確認してください。選択するまで一時停止を保持します。");}String point=rest.optString("point");if(!point.isEmpty()){JSONObject xy=NavigationStopover.point(destination,point);Address address=new Address(Locale.JAPAN);address.setLatitude(xy.getDouble("latitude"));address.setLongitude(xy.getDouble("longitude"));GoogleNavigationClient.rememberDestination(destination,address);}navigationResumingAt=System.currentTimeMillis();NavigationRestState.clear(this);navigationRouteRetryAfterMs=0;prepareNavigationRouteAsync(destination,mode,false);return new JSONObject().put("ok",true).put("message","現在地から経路を再取得しています。完了まで案内を保留します。");}
         if(action.equals("reject_arrival")){navigationArrivalPendingAt=0;navigationArrivalDismissUntil=System.currentTimeMillis()+120000;return new JSONObject().put("ok",true).put("message","到着確認を見送りました。案内を継続します。");}
-        if(action.equals("confirm_arrival")){if(navigationArrivalPendingAt<=0||System.currentTimeMillis()-navigationArrivalPendingAt>120000||!destination.equals(navigationArrivalPendingDestination))throw new Exception("目的地付近の確認がありません。現在地と目的地を確認してください");JSONObject result=stopNavigationFromGlass();NavigationRestState.clear(this);navigationArrivalPendingAt=0;return result.put("message","到着を確認してロキの案内を終了しました。");}
+        if(action.equals("confirm_arrival")){if(navigationArrivalPendingAt<=0||System.currentTimeMillis()-navigationArrivalPendingAt>120000||!destination.equals(navigationArrivalPendingDestination))throw new Exception("目的地付近の確認がありません。現在地と目的地を確認してください");JSONObject result=stopNavigationFromGlass();return result.put("message","到着を確認しました。"+result.getString("message"));}
+        if(action.equals("undo_board")){MultimodalJourney plan=multimodalJourney;if(isNavigationHudSuppressed()||plan==null||!plan.undoBoard(System.currentTimeMillis()))throw new Exception("直前5分以内の手動の乗車確認だけ取り消せます。現在の区間を確認してください");navigationReferenceCache=googleRouteCache;googleRouteGeneration++;googleRouteCache=null;navigationRouteRetryAfterMs=0;noRouteUntil=0;prepareGoogleNavigationRoute(plan.destination,"transit",false);return new JSONObject().put("ok",true).put("message","乗車確認を取り消し、乗車前の区間を準備しています");}
         if(action.equals("mark_late")){NavigationDiagnosticNotes.mark(this,"late",navigationLastPacket);return new JSONObject().put("ok",true).put("message","案内が遅いと感じた状態を端末内に記録しました。");}
         throw new Exception("操作を確認してください");
     }
     private JSONObject navigationReviewRoute()throws Exception{
         GoogleRouteCache cache=googleRouteCache;if(cache!=null&&cache.destination.equals(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""))&&cache.journey!=null){JSONArray steps=new JSONArray();for(TransitJourney.Leg leg:cache.journey.legs){JSONObject step=new JSONObject().put("travelMode",leg.travelMode).put("navigationInstruction",new JSONObject().put("instructions",leg.instruction));if("TRANSIT".equals(leg.travelMode))step.put("transitDetails",new JSONObject(leg.transitDetailsJson));steps.put(step);}return new JSONObject().put("legs",new JSONArray().put(new JSONObject().put("steps",steps)));}return selectedNavigationRoute!=null&&selectedNavigationDestination.equals(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""))?selectedNavigationRoute:null;
     }
+    private void requireConnectionReview()throws Exception{MultimodalJourney plan=multimodalJourney;if(plan==null||!NavigationTripReview.missedAllowed(navigationMode(),plan.phase.name())||!NavigationScheduleNotice.reviewAllowed(navigationLastPacket))throw new Exception("公共交通の乗車前に利用してください。乗車中は経路を切り替えません。");}
+    private void showNextConnectionReview(){try{requireConnectionReview();if(savedNavigationActive()!=null){showMissedSavedNavigation();return;}if(!NavigationTripReview.inputBound(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""),normalizeNavigationDestination(navigationDestinationInput.getText().toString())))throw new Exception("入力中の目的地と案内先が異なります。目的地を確認してください");new AlertDialog.Builder(this).setTitle("次の便を確認").setMessage("案内を一時停止し、現在地・現在時刻から候補を取り直します。候補の選択と開始確認まで、別の便へ切り替えません。").setPositiveButton("候補を取り直す",(d,w)->{try{requireConnectionReview();navigationControl("pause_guidance");showSharedNavigationRouteChoices(true);}catch(Exception e){updateStatus("候補を確認できません",e.getMessage());}}).setNegativeButton("戻る",null).show();}catch(Exception e){updateStatus("乗車状態を確認してください",e.getMessage());}}
     private void showNavigationControls(){String[] items={"ナビを一時停止","現在地から再開","乗れなかった・次の候補を探す","経路を順番に確認","階段回避の希望","到着を確認して終了","まだ到着していない","到着確認の方法","診断の保存範囲","案内の不具合を記録","診断を表示・共有","診断記録を削除"};new AlertDialog.Builder(this).setTitle("ナビの休憩・到着確認・診断").setItems(items,(d,i)->{try{
         if(i==0||i==1||i==5||i==6){String action=i==0?"pause_guidance":i==1?"resume_guidance":i==5?"confirm_arrival":"reject_arrival";new AlertDialog.Builder(this).setTitle(items[i]).setMessage(i==1?"現在地と目的地を経路APIへ送り直します。公共交通は候補を選び直します。":i==5?"選択した目的地に到着したことを確認して、ロキの案内を終了しますか？":"この操作を実行しますか？").setPositiveButton("実行",(a,b)->{try{JSONObject result=navigationControl(action);updateStatus(items[i],result.optString("message"));}catch(Exception e){updateStatus("操作を確認してください",e.getMessage());}}).setNegativeButton("戻る",null).show();}
         else if(i==2){if(!NavigationTripReview.inputBound(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""),normalizeNavigationDestination(navigationDestinationInput.getText().toString())))throw new Exception("入力中の目的地と現在の案内先が異なります。目的地を確認してください");MultimodalJourney plan=multimodalJourney;if(!NavigationTripReview.missedAllowed(navigationMode(),plan==null?"":plan.phase.name()))throw new Exception("公共交通の乗車待ちで利用してください。乗車中は降車後に操作してください");new AlertDialog.Builder(this).setMessage("ロキの案内を一時停止し、現在地・現在時刻から候補を取り直します。選択と経路確認が済むまで別の便へ切り替えません。").setPositiveButton("候補を取り直す",(a,b)->{try{navigationControl("pause_guidance");showSharedNavigationRouteChoices(true);}catch(Exception e){updateStatus("候補を取得できません",e.getMessage());}}).setNegativeButton("戻る",null).show();}
@@ -2266,6 +2291,7 @@ public final class MainActivity extends Activity {
                         fetched=new WalkingFallback.Result<JSONObject>(segment,plan.mode());
                     }
                     JSONObject route = fetched.value;
+                    NavigationTransitValidity.require(route,System.currentTimeMillis());
                     TransitJourney journey = null;
                     if (!"driving".equals(mode)) {
                         try { journey = TransitJourney.parse(destination, route, System.currentTimeMillis()); }
@@ -3194,11 +3220,33 @@ public final class MainActivity extends Activity {
                 catch(Exception invalid){writeJsonResponse(socket,400,"{\"ok\":false,\"error\":\"photo_transfer_failed\"}");}
                 return;
             }
+            if (request.startsWith("GET /navigation_voice_info?")) {
+                try {
+                    writeJsonResponse(socket, 200, spokenNavigationInfo(request).toString());
+                } catch (Exception unavailable) {
+                    writeJsonResponse(socket, 200, "{\"ok\":false}");
+                }
+                return;
+            }
+            if (request.startsWith("GET /navigation_voice_places?")) {
+                String query = queryParam(request, "query").trim();
+                if (query.isEmpty() || query.length() > 100) {
+                    writeJsonResponse(socket, 400, "{\"ok\":false}");
+                } else {
+                    try {
+                        writeJsonResponse(socket, 200, CalendarPlaceChoices.search(this, query, false).toString());
+                    } catch (Exception unavailable) {
+                        writeJsonResponse(socket, 200, "{\"ok\":false}");
+                    }
+                }
+                return;
+            }
             if (request.startsWith("GET /navigation_places ")) {
                 writeJsonResponse(socket,200,new JSONObject().put("ok",true).put("places",FavoriteDestinations.all(this)).toString());
                 return;
             }
-            if(request.startsWith("GET /navigation_calendar?")){int day=parseIntQuery(request,"day",0);writeJsonResponse(socket,200,(queryParam(request,"stage").equals("select")?CalendarNavigation.resolve(this,queryParam(request,"token")):CalendarNavigation.response(this,Math.max(0,Math.min(1,day)))).toString());return;}
+            if(request.startsWith("GET /navigation_feedback?")){JSONObject out=NavigationTripFeedback.session(this,System.currentTimeMillis()).put("ok",true);if(queryParam(request,"stage").equals("save")){NavigationTripFeedback.save(this,queryParam(request,"session"),queryParam(request,"request"),queryParam(request,"reason"),System.currentTimeMillis());out.put("message","移動の振り返りをこの端末に記録しました");}writeJsonResponse(socket,200,out.toString());return;}
+            if(request.startsWith("GET /navigation_calendar?")){int day=parseIntQuery(request,"day",0);JSONObject result=queryParam(request,"stage").equals("places")?CalendarPlaceChoices.response(this,queryParam(request,"token")):queryParam(request,"stage").equals("select")?CalendarNavigation.resolve(this,queryParam(request,"token")):CalendarNavigation.response(this,Math.max(0,Math.min(1,day)));if(result.optString("status").equals("selected"))rememberCalendarNavigation(result.optJSONObject("item"));writeJsonResponse(socket,200,result.toString());return;}
             if(request.startsWith("GET /navigation_saved?")){
                 try{writeJsonResponse(socket,200,handleSavedNavigation(request).toString());}catch(Exception failed){writeJsonResponse(socket,200,new JSONObject().put("ok",false).put("error",queryParam(request,"stage").equals("commit")?"開始状態を確認できません。現在の案内を確認してください。自動で再送しません。":failed.getMessage()==null?"登録ルートを確認できません。スマホで設定を確認してください。":failed.getMessage()).toString());}return;
             }
@@ -5401,7 +5449,7 @@ public final class MainActivity extends Activity {
     private String timedTransitText(String request)throws Exception{long packetStarted=System.nanoTime();JSONObject packet=buildTransitJson();packet.put("stabilityNavigation",stabilityNavigationIdentity.observe(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,"")+"|"+navigationMode()+"|"+getPreferences().getLong(KEY_MAP_ROUTE_TIME,0)+"|"+packet.optString("phase"),packet.optBoolean("navigationActive")));if(queryParam(request,"delta").equals("1")){long geometryStarted=System.nanoTime();packet=navigationDeltaEncoder.encode(packet,queryParam(request,"geometry"));navigationSmoothMetrics.mark("geometryEncode",geometryStarted);}JSONObject timing=packet.optJSONObject("navigationTiming");if(timing!=null)timing.put("phoneBuildNanos",System.nanoTime()-packetStarted);long started=System.nanoTime();String text=packet.toString();navigationSmoothMetrics.mark("packetSerialize",started);JSONObject delta=packet.optJSONObject("navigationDelta");if(delta!=null)navigationDeltaEncoder.notePacketBytes(text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,delta.has("parts"));return text;}
     private JSONObject buildTransitJsonCore() throws Exception {
         String destination=getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,"");String mode=navigationMode();JSONObject rest=NavigationRestState.read(this);
-        if(NavigationRestState.matches(rest,destination,mode)){JSONObject held=NavigationControlPacket.hold(navigationLastPacket,"ナビを一時停止中。再開は操作で選んでください",true);held.put("ok",true).put("navigationActive",!isNavigationHudSuppressed()).put("routeDestination",destination).put("guidancePaused",true).put("routeRefreshing",true).put("recoveryMessage","ナビを一時停止中。再開は操作で選んでください").put("instruction","ナビ一時停止中").put("nextDistance","");TransitLocationTracker.setNavigationRelaxed(false);navigationLastPacket=new JSONObject(held.toString());return held;}
+        if(NavigationRestState.matches(rest,destination,mode)){JSONObject held=NavigationControlPacket.hold(navigationLastPacket,"ナビを一時停止中。再開は操作で選んでください",true);held.put("ok",true).put("navigationActive",!isNavigationHudSuppressed()).put("routeDestination",destination).put("guidancePaused",true).put("routeRefreshing",true).put("recoveryMessage","ナビを一時停止中。再開は操作で選んでください").put("instruction","ナビ一時停止中").put("nextDistance","");TransitLocationTracker.setNavigationRelaxed(false);runOnUiThread(()->{if(navigationConnectionButton!=null)navigationConnectionButton.setVisibility(View.GONE);if(navigationRideHeadingLine!=null)navigationRideHeadingLine.setText("ナビ一時停止中"+(held.optString("rideHeading").isEmpty()?"":"\n"+held.optString("rideHeading")));});navigationLastPacket=new JSONObject(held.toString());return held;}
         JSONObject packet=buildTransitJsonRaw();
         if(navigationResumingAt>0){if(packet.optBoolean("routeReady")&&!navigationRouteFetchInFlight&&packet.optLong("routeTime")>=navigationResumingAt)navigationResumingAt=0;else packet.put("guidancePaused",true).put("routeRefreshing",true).put("recoveryMessage","再開の経路を確認中。取得できない場合はナビの状態をご確認ください");}
         NavigationRouteDeadline.present(packet,navigationRouteFetchInFlight,navigationRouteTimedOut());
@@ -5412,7 +5460,9 @@ public final class MainActivity extends Activity {
         try{decorateSavedNavigation(packet);}catch(Exception savedRecordFailed){packet.put("savedRouteSummary","登録区間の記録を確認してください。現在の案内は継続します。");}
         packet.put("navigationTrouble",NavigationAlternativePolicy.trouble(packet.optBoolean("guidancePositionConfirmed"),!packet.optBoolean("routeReady")&&!getPreferences().getString(KEY_MAP_ROUTE_ERROR,"").isEmpty(),packet.optBoolean("routeRefreshing"),packet.optBoolean("routeReady")));
         packet.put("etaChange",navigationEtaChange.update(packet.optString("routeDestination")+"|"+packet.optString("routeMode"),packet.optLong("routeGeneration",packet.optLong("routeTime")),etaSeconds,System.currentTimeMillis(),packet.optBoolean("navigationActive")&&packet.optBoolean("guidancePositionConfirmed")&&!packet.optBoolean("routeRefreshing")&&!packet.optBoolean("guidancePaused"),packet.optString("routeChange")));
-        packet.put("quickAt",System.currentTimeMillis()).put("cueSettings",NavigationExperienceSettings.read(this));String rideHeading=NavigationTransitHeading.text(packet.optJSONObject("journey"),packet.optString("phase"));packet.put("rideHeading",rideHeading);runOnUiThread(()->{if(navigationRideHeadingLine!=null){if(!navigationRideHeadingLine.getText().toString().equals(rideHeading))navigationRideHeadingLine.setText(rideHeading);else navigationSmoothMetrics.count("drawSkipped");int visibility=rideHeading.isEmpty()?View.GONE:View.VISIBLE;if(navigationRideHeadingLine.getVisibility()!=visibility)navigationRideHeadingLine.setVisibility(visibility);}});try{navigationPocketRoute.capture(this,packet,System.currentTimeMillis());}catch(Exception unavailable){}navigationLastPacket=new JSONObject(packet.toString());return packet;
+        packet.put("calendarArrivalNotice",calendarArrivalNotice(packet.optString("routeDestination"),etaSeconds));
+        String connectionNotice=NavigationScheduleNotice.text(packet,System.currentTimeMillis());packet.put("connectionNotice",connectionNotice);
+        packet.put("quickAt",System.currentTimeMillis()).put("cueSettings",NavigationExperienceSettings.read(this));String rideSummary=NavigationTransitHeading.text(packet.optJSONObject("journey"),packet.optString("phase"));String rideHeading=rideSummary+(connectionNotice.isEmpty()?"":"\n"+connectionNotice)+(packet.optString("calendarArrivalNotice").isEmpty()?"":"\n"+packet.optString("calendarArrivalNotice"));packet.put("rideHeading",rideSummary);runOnUiThread(()->{if(navigationConnectionButton!=null)navigationConnectionButton.setVisibility(connectionNotice.isEmpty()?View.GONE:View.VISIBLE);if(navigationRideHeadingLine!=null){if(!navigationRideHeadingLine.getText().toString().equals(rideHeading))navigationRideHeadingLine.setText(rideHeading);else navigationSmoothMetrics.count("drawSkipped");int visibility=rideHeading.isEmpty()?View.GONE:View.VISIBLE;if(navigationRideHeadingLine.getVisibility()!=visibility)navigationRideHeadingLine.setVisibility(visibility);}});try{navigationPocketRoute.capture(this,packet,System.currentTimeMillis());}catch(Exception unavailable){}navigationLastPacket=new JSONObject(packet.toString());return packet;
     }
     private JSONObject buildTransitJsonRaw() throws Exception {
         if(!"walking".equals(navigationMode()))TransitLocationTracker.setNavigationRelaxed(false);
@@ -5656,6 +5706,7 @@ public final class MainActivity extends Activity {
             else if (arrivalCandidateSince == 0) arrivalCandidateSince = System.currentTimeMillis();
             if(near&&System.currentTimeMillis()-arrivalCandidateSince>=6000&&manualNavigationArrival())noteNavigationArrival(mapsDestination);
             if (near && System.currentTimeMillis() - arrivalCandidateSince >= 6000 && !manualNavigationArrival()) {
+                NavigationTripFeedback.finish(this,routeMode,System.currentTimeMillis());
                 clearStoredNavigationRoute();
                 navigationCompletedDestination = mapsDestination;
                 navigationCompletedUntil = System.currentTimeMillis() + 8000;
@@ -5722,7 +5773,7 @@ public final class MainActivity extends Activity {
                             plan.phase==MultimodalJourney.Phase.TRANSIT_LEG?plan.alightingName:plan.destination);
             JSONObject phaseJourney=result.optJSONObject("journey");
             if(phaseJourney!=null) {
-                phaseJourney.put("boardingEstimated",plan.boardingEstimated).put("phase",plan.phase.name()).put("requestedMode",plan.mode())
+                phaseJourney.put("boardingStop",plan.boardingName).put("nextBoardingIndex",plan.manualTransitIndex).put("boardingEstimated",plan.boardingEstimated).put("phase",plan.phase.name()).put("requestedMode",plan.mode())
                         .put("waitingToBoard",plan.phase==MultimodalJourney.Phase.BOARDING)
                         .put("walkingFallback",!plan.mode().equals(phaseJourney.optString("effectiveMode",plan.mode())));
                 if(!phaseJourney.optBoolean("positionConfirmed")) {
@@ -5740,6 +5791,9 @@ public final class MainActivity extends Activity {
             JSONObject routeMetrics = buildRouteHudMetrics(location, routeText, maneuverText,
                     routeDistanceMeters, routeDurationSeconds, routeDestination+"|"+routeMode+"|"+routeTime+"|"+result.optLong("routeGeneration"));
             assistanceMetrics=routeMetrics;
+            JSONObject metricsJourney=result.optJSONObject("journey");
+            if(googleMap&&googleCached!=null&&metricsJourney!=null&&!routeMetrics.optString("nextDistance").isEmpty())
+                result.put("roadMetricsJourneyId",metricsJourney.optString("id"));
             if(routeMetrics.has("remainingSeconds"))result.put("remainingSeconds",routeMetrics.getDouble("remainingSeconds"));
             if (googleMap && googleCached != null) {
                 // API geometry, step guidance and duration come from one response.
@@ -5817,10 +5871,11 @@ public final class MainActivity extends Activity {
         if(navigationActive&&googleMap&&!result.optBoolean("routeReady")&&navigationRouteFetchInFlight&&reference!=null&&reference.destination.equals(mapsDestination)&&reference.mode.equals(routeMode)&&reference.referencePhase.equals(plan==null?"":plan.phase.name())&&reference.scheduledDeparture.isEmpty()&&System.currentTimeMillis()>=reference.time&&System.currentTimeMillis()-reference.time<=MAP_ROUTE_CACHE_MS){
             result.put("referenceRoute",reference.data.route).put("referenceRouteAt",reference.time).put("recoveryMessage","経路更新中。直前の経路を参考表示しています。曲がり案内は保留中");
         }
-        if(navigationActive&&"walking".equals(result.optString("routeMode"))&&assistanceMetrics!=null&&location!=null){
-            JSONObject progress=navigationWalkProgress.update(result.optString("routeDestination")+"|"+result.optLong("routeTime")+"|"+result.optLong("routeGeneration"),assistanceMetrics.optString("maneuverKey"),System.currentTimeMillis(),location.getTime(),location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():-1,location.hasBearing()?location.getBearing():Double.NaN,location.hasSpeed()?location.getSpeed():Double.NaN,assistanceMetrics.optDouble("routeBearing",Double.NaN),assistanceMetrics.optDouble("offRouteMetres",Double.NaN),assistanceMetrics.optDouble("targetDistanceMetres",Double.NaN));
+        if(navigationActive&&result.optString("routeMode").matches("walking|bicycling")&&assistanceMetrics!=null&&location!=null){
+            NavigationWalkProgress activeProgress="bicycling".equals(result.optString("routeMode"))?navigationCycleProgress:navigationWalkProgress;
+            JSONObject progress=activeProgress.update(result.optString("routeDestination")+"|"+result.optLong("routeTime")+"|"+result.optLong("routeGeneration"),assistanceMetrics.optString("maneuverKey"),System.currentTimeMillis(),location.getTime(),location.getLatitude(),location.getLongitude(),location.hasAccuracy()?location.getAccuracy():-1,location.hasBearing()?location.getBearing():Double.NaN,location.hasSpeed()?location.getSpeed():Double.NaN,assistanceMetrics.optDouble("routeBearing",Double.NaN),assistanceMetrics.optDouble("offRouteMetres",Double.NaN),assistanceMetrics.optDouble("targetDistanceMetres",Double.NaN));
             result.put("walkProgress",progress);
-            if(progress.optBoolean("missed")){result.put("instruction","曲がり角を通過した可能性。経路を確認中").put("detail","").put("nextDistance","").put("afterNextInstruction","").put("afterNextDistance","");result.put("recoveryMessage",progress.getString("status")).put("routeRefreshing",true);if(location.hasAccuracy()&&NavigationTurnFix.fresh(System.currentTimeMillis(),location.getTime(),location.getAccuracy())&&!navigationRouteFetchInFlight&&System.currentTimeMillis()>=navigationRouteRetryAfterMs&&navigationWalkProgress.takeReroute()){navigationChangeReason="曲がり角を通過した可能性";prepareNavigationRouteAsync(result.optString("routeDestination"),"walking",false);}}
+            if(progress.optBoolean("missed")){result.put("instruction","曲がり角を通過した可能性。経路を確認中").put("detail","").put("nextDistance","").put("afterNextInstruction","").put("afterNextDistance","");result.put("recoveryMessage",progress.getString("status")).put("routeRefreshing",true);if(location.hasAccuracy()&&NavigationTurnFix.fresh(System.currentTimeMillis(),location.getTime(),location.getAccuracy())&&!navigationRouteFetchInFlight&&System.currentTimeMillis()>=navigationRouteRetryAfterMs&&activeProgress.takeReroute()){navigationChangeReason="曲がり角を通過した可能性";prepareNavigationRouteAsync(result.optString("routeDestination"),result.optString("routeMode"),false);}}
         }
         JSONObject walking=result.optJSONObject("walkProgress");
         double nextMetres=navigationDistanceForPolicy(result.optString("nextDistance"));
@@ -6359,22 +6414,24 @@ public final class MainActivity extends Activity {
         String stage=queryParam(request,"stage"),original=getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""),mode=navigationMode();long routeAt=getPreferences().getLong(KEY_MAP_ROUTE_TIME,0);
         if(isNavigationHudSuppressed()||original.isEmpty()||navigationLastPacket==null||!navigationLastPacket.optBoolean("navigationActive"))throw new Exception("inactive");
         if(stage.equals("places")){
-          final long placesRequest=navigationGenericPlacesEpoch.begin();glassNavigationReview.invalidate();String query=queryParam(request,"query"),kind=queryParam(request,"kind");
-          if(query.isEmpty()||query.length()>160||!queryParam(request,"expectedDestination").equals(original)||!queryParam(request,"mode").equals(mode))throw new Exception("changed");
-          String originalPoint=GoogleNavigationClient.selectedDestinationCoordinates(original);if((kind.equals("stopover")||kind.equals("alternative"))&&originalPoint.isEmpty())throw new Exception("final coordinates missing");
-          List<Address> found;if(kind.equals("alternative")){JSONObject xy=NavigationStopover.point(original,originalPoint);Address current=new Address(Locale.JAPAN);current.setLatitude(xy.getDouble("latitude"));current.setLongitude(xy.getDouble("longitude"));found=java.util.Collections.singletonList(current);}else found=GoogleNavigationClient.enabled(this)?GoogleNavigationClient.searchPlaces(this,query):new android.location.Geocoder(this,Locale.JAPAN).getFromLocationName(query,5);JSONArray rows=new JSONArray();
-          if(found!=null)for(Address address:found){if(!address.hasLatitude()||!address.hasLongitude())continue;String name=kind.equals("alternative")?original:query+" / "+(address.getAddressLine(0)==null?query:address.getAddressLine(0));if(name.length()>200)name=name.substring(0,200);rows.put(new JSONObject().put("name",name).put("latitude",address.getLatitude()).put("longitude",address.getLongitude()));}
+          final long placesRequest=navigationGenericPlacesEpoch.begin();glassNavigationReview.invalidate();String query=queryParam(request,"query"),kind=queryParam(request,"kind");if(kind.equals("recheck"))requireConnectionReview();
+          if(kind.equals("avoid_highways")&&!"driving".equals(mode))throw new Exception("driving mode required");
+          if(query.isEmpty()||(query.length()>160&&!kind.equals("recheck"))||!queryParam(request,"expectedDestination").equals(original)||!queryParam(request,"mode").equals(mode))throw new Exception("changed");
+          String originalPoint=GoogleNavigationClient.selectedDestinationCoordinates(original);if((kind.equals("stopover")||kind.equals("alternative")||kind.equals("recheck")||kind.equals("avoid_highways"))&&originalPoint.isEmpty())throw new Exception("final coordinates missing");
+          List<Address> found;if(kind.equals("alternative")||kind.equals("recheck")||kind.equals("avoid_highways")){JSONObject xy=NavigationStopover.point(original,originalPoint);Address current=new Address(Locale.JAPAN);current.setLatitude(xy.getDouble("latitude"));current.setLongitude(xy.getDouble("longitude"));found=java.util.Collections.singletonList(current);}else found=GoogleNavigationClient.enabled(this)?GoogleNavigationClient.searchPlaces(this,query):new android.location.Geocoder(this,Locale.JAPAN).getFromLocationName(query,5);JSONArray rows=new JSONArray();
+          if(found!=null)for(Address address:found){if(!address.hasLatitude()||!address.hasLongitude())continue;String name=(kind.equals("alternative")||kind.equals("recheck")||kind.equals("avoid_highways"))?original:query+" / "+(address.getAddressLine(0)==null?query:address.getAddressLine(0));if(name.length()>200)name=name.substring(0,200);rows.put(new JSONObject().put("name",name).put("latitude",address.getLatitude()).put("longitude",address.getLongitude()));}
           if(!original.equals(getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""))||!mode.equals(navigationMode())||routeAt!=getPreferences().getLong(KEY_MAP_ROUTE_TIME,0))throw new Exception("changed");
           synchronized(glassNavigationReview){navigationGenericPlacesEpoch.require(placesRequest);return glassNavigationReview.begin(kind,original,mode,originalPoint,routeAt,rows,System.currentTimeMillis());}
         }
         String id=queryParam(request,"session");glassNavigationReview.check(id,original,mode,routeAt,System.currentTimeMillis());
         if(stage.equals("routes")){
-          JSONObject point;String reviewKind;synchronized(glassNavigationReview){glassNavigationReview.check(id,original,mode,routeAt,System.currentTimeMillis());point=glassNavigationReview.place(queryParam(request,"choice"));reviewKind=glassNavigationReview.kind;}Address address=new Address(Locale.JAPAN);address.setLatitude(point.getDouble("latitude"));address.setLongitude(point.getDouble("longitude"));String label=point.getString("name");GoogleNavigationClient.rememberDestination(label,address);
-          JSONObject choices=sharedNavigationRouteChoices(label,mode,reviewKind.equals("alternative"),reviewKind.equals("alternative"));if(reviewKind.equals("alternative"))choices.put("reviewNotice","別の経路の確認要求。目的地は維持します。候補が申告の道を避ける保証はありません。元と同じ経路が含まれる場合もあるため、経路を確認してください。");Location origin=new Location("route-choice-origin");origin.setLatitude(choices.getDouble("originLatitude"));origin.setLongitude(choices.getDouble("originLongitude"));synchronized(glassNavigationReview){glassNavigationReview.check(id,getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""),navigationMode(),getPreferences().getLong(KEY_MAP_ROUTE_TIME,0),System.currentTimeMillis());glassNavigationReview.latitude=origin.getLatitude();glassNavigationReview.longitude=origin.getLongitude();glassNavigationReview.selected=label;return choices.put("session",id);}
+          JSONObject point;String reviewKind;synchronized(glassNavigationReview){glassNavigationReview.check(id,original,mode,routeAt,System.currentTimeMillis());point=glassNavigationReview.place(queryParam(request,"choice"));reviewKind=glassNavigationReview.kind;}Address address=new Address(Locale.JAPAN);address.setLatitude(point.getDouble("latitude"));address.setLongitude(point.getDouble("longitude"));String label=point.getString("name");if(reviewKind.equals("recheck"))requireConnectionReview();GoogleNavigationClient.rememberDestination(label,address);
+          boolean avoidHighways=reviewKind.equals("avoid_highways");JSONObject choices=sharedNavigationRouteChoices(label,mode,reviewKind.equals("alternative")||reviewKind.equals("recheck")||avoidHighways,reviewKind.equals("alternative"),avoidHighways);if(avoidHighways)choices.put("reviewNotice","高速道路を避ける条件で検索しました。経路を確認してから開始してください。");if(reviewKind.equals("recheck"))choices.put("reviewNotice","現在地・現在時刻の便を選び直します。開始を確認するまで現在の経路は切り替えません。");if(reviewKind.equals("alternative"))choices.put("reviewNotice","別の経路の確認要求。目的地は維持します。候補が申告の道を避ける保証はありません。元と同じ経路が含まれる場合もあるため、経路を確認してください。");Location origin=new Location("route-choice-origin");origin.setLatitude(choices.getDouble("originLatitude"));origin.setLongitude(choices.getDouble("originLongitude"));synchronized(glassNavigationReview){glassNavigationReview.check(id,getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,""),navigationMode(),getPreferences().getLong(KEY_MAP_ROUTE_TIME,0),System.currentTimeMillis());glassNavigationReview.latitude=origin.getLatitude();glassNavigationReview.longitude=origin.getLongitude();glassNavigationReview.selected=label;return choices.put("session",id);}
         }
         if(!stage.equals("commit"))throw new Exception("unknown stage");
         synchronized(glassNavigationReview){glassNavigationReview.check(id,original,mode,routeAt,System.currentTimeMillis());
         Location fix=getBestAvailableLocation();if(fix==null||!fix.hasAccuracy()||!NavigationTurnFix.fresh(System.currentTimeMillis(),fix.getTime(),fix.getAccuracy()))throw new Exception("position uncertain");Location baseline=new Location(fix);baseline.setLatitude(glassNavigationReview.latitude);baseline.setLongitude(glassNavigationReview.longitude);if(fix.distanceTo(baseline)>200)throw new Exception("origin moved");
+        if(glassNavigationReview.kind.equals("recheck"))requireConnectionReview();
         final JSONObject route=navigationRouteChoices.select(queryParam(request,"choice"),glassNavigationReview.selected,mode,GoogleNavigationClient.selectedDestinationCoordinates(glassNavigationReview.selected),System.currentTimeMillis());
         final String selected=glassNavigationReview.selected,kind=glassNavigationReview.kind,originalPoint=glassNavigationReview.originalPoint;glassNavigationReview.claim();CountDownLatch done=new CountDownLatch(1);final boolean[] accepted={false};
         runOnUiThread(()->{try{
@@ -6408,7 +6465,7 @@ public final class MainActivity extends Activity {
             });
             return new JSONObject().put("ok",true).put("message","スマホで候補・経路を確認してください。確認画面を開きました。まだ案内先は変更していません。");
         }
-        if(action.matches("pause_guidance|resume_guidance|confirm_arrival|reject_arrival|mark_late")){try{return navigationControl(action);}catch(Exception unavailable){return new JSONObject().put("ok",false).put("message",unavailable.getMessage()==null?"ナビの状態を確認してください":unavailable.getMessage());}}
+        if(action.matches("pause_guidance|resume_guidance|confirm_arrival|reject_arrival|mark_late|undo_board")){try{if(action.equals("undo_board")&&(multimodalJourney==null||!multimodalJourney.sessionId.equals(queryParam(request,"trip"))))throw new Exception("経路が変わりました。乗車確認を開き直してください");return navigationControl(action);}catch(Exception unavailable){return new JSONObject().put("ok",false).put("message",unavailable.getMessage()==null?"ナビの状態を確認してください":unavailable.getMessage());}}
         if ("boarding_choices".equals(action)) return boardingChoices();
         if ("board".equals(action) || "alight".equals(action)) {
             boolean advanced="board".equals(action)?confirmBoarding(boardingIndex(queryParam(request,"leg")),queryParam(request,"trip")):advanceMultimodal(action);
@@ -6460,10 +6517,90 @@ public final class MainActivity extends Activity {
                 : "Googleマップを開きました。スマホで目的地と移動手段を確認してください。");
     }
 
+    private JSONObject spokenNavigationInfo(String request) throws Exception {
+        String action = queryParam(request, "action");
+        SharedPreferences parking = getSharedPreferences("navigation_temporary_parking", MODE_PRIVATE);
+        if ("load_parking".equals(action)) {
+            long age = System.currentTimeMillis() - parking.getLong("at", 0);
+            boolean available = age >= 0 && age <= 86400000L;
+            if (!available && parking.contains("at")) parking.edit().clear().apply();
+            return new JSONObject().put("ok", true).put("destination", available ? parking.getString("point", "") : "");
+        }
+        Location fix = getBestAvailableLocation();
+        if (fix == null || !fix.hasAccuracy() || !NavigationTurnFix.fresh(System.currentTimeMillis(), fix.getTime(), fix.getAccuracy()))
+            return new JSONObject().put("ok", true).put("message", "スマホの現在地を確認できません。位置情報が更新されてからお試しください。");
+        if ("save_parking".equals(action)) {
+            boolean saved = parking.edit().putLong("at", System.currentTimeMillis())
+                    .putString("point", fix.getLatitude() + "," + fix.getLongitude()).commit();
+            return new JSONObject().put("ok", saved).put("message", "現在地を駐車・駐輪した場所として24時間保存しました。");
+        }
+        if (!"estimate".equals(action)) throw new IllegalArgumentException("unknown action");
+        String mode = queryParam(request, "mode");
+        String destination = queryParam(request, "destination");
+        if (!mode.matches("walking|bicycling|driving|transit") || destination.isEmpty() || destination.length() > 200)
+            throw new IllegalArgumentException("invalid route");
+        if (destination.matches("[-+0-9.]+,[-+0-9.]+")) {
+            if (!FavoriteDestinations.valid("目的地", destination)) throw new IllegalArgumentException("invalid point");
+        }
+        long arriveBy = parseLongQuery(request, "arriveBy", 0);
+        long now = System.currentTimeMillis();
+        if (arriveBy != 0 && (arriveBy <= now || arriveBy > now + 86400000L))
+            return new JSONObject().put("ok", true).put("message", "到着時刻は今から24時間以内で指定してください。");
+        boolean timedTransit = "transit".equals(mode) && arriveBy != 0;
+        JSONObject route = GoogleNavigationClient.routes(this, fix.getLatitude(), fix.getLongitude(), destination,
+                mode, false, false, timedTransit ? arriveBy : 0).getJSONObject(0);
+        double duration = TransitJourney.duration(route.optString("duration"));
+        if (duration <= 0 || !Double.isFinite(duration)) throw new IllegalStateException("duration unavailable");
+        long durationMinutes = (long) Math.ceil(duration / 60);
+        String message = "所要時間は約" + durationMinutes + "分です。";
+        if (arriveBy > 0) {
+            long departure = arriveBy - durationMinutes * 60000L;
+            if (timedTransit) {
+                JSONArray legs = route.optJSONArray("legs");
+                if (legs != null && legs.length() > 0) {
+                    JSONArray steps = legs.getJSONObject(0).optJSONArray("steps");
+                    long beforeBoard = 0;
+                    if (steps != null) for (int i = 0; i < steps.length(); i++) {
+                        JSONObject step = steps.getJSONObject(i);
+                        JSONObject details = step.optJSONObject("transitDetails");
+                        JSONObject stop = details == null ? null : details.optJSONObject("stopDetails");
+                        if (stop != null && stop.has("departureTime")) {
+                            departure = java.time.Instant.parse(stop.getString("departureTime")).toEpochMilli() - beforeBoard;
+                            break;
+                        }
+                        beforeBoard += (long) Math.max(0, TransitJourney.duration(step.optString("staticDuration"))) * 1000L;
+                    }
+                }
+            }
+            long margin = timedTransit ? 5 * 60000L : 0;
+            java.text.SimpleDateFormat clock = new java.text.SimpleDateFormat("H時mm分", Locale.JAPAN);
+            message += departure - margin <= now ? "指定の時刻に間に合う余裕がありません。"
+                    : (timedTransit ? "乗車前の余裕を5分見て、" : "今の経路から計算すると、")
+                      + clock.format(new java.util.Date(departure - margin)) + "までの出発が目安です。";
+        }
+        return new JSONObject().put("ok", true).put("estimated", true).put("message", message);
+    }
+
     private JSONObject stopNavigationFromGlass() throws Exception {
         NavigationStartAck pending=navigationStartAck;if(pending!=null&&pending.done.getCount()!=0)pending.fail("ナビを停止しました。目的地を選び直してください。");
         glassNavigationReview.invalidate();navigationRouteChoices.clear();stagedNavigationRoute=null;stagedNavigationDestination="";
         NavigationRestState.clear(this);navigationResumingAt=0;
+        if(!getPreferences().getString(KEY_MAP_ROUTE_DESTINATION,"").isEmpty())NavigationTripFeedback.finish(this,navigationMode(),System.currentTimeMillis());
+        clearStoredNavigationRoute();navigationRouteRetryAfterMs=0;noRouteUntil=0;navigationArrivalPendingAt=0;navigationArrivalPendingDestination="";
+        TransitLocationTracker.setNavigationActive(false);setNavigationHudSuppressed(true);
+        navigationLastPacket = null;
+        navigationCompletedUntil = 0;
+        navigationCompletedDestination = "";
+        ConversationWorkspace.file(this, "saved-navigation-active").delete();
+        runOnUiThread(() -> {
+            try {
+                Class.forName("com.example.rokidgeminisecretary.SdkPhoneBridge").getMethod("stopAndRelease").invoke(null);
+            } catch (ClassNotFoundException manualBuild) {
+                // This build uses the Google Maps app for guidance.
+            } catch (ReflectiveOperationException failure) {
+                updateStatus("ナビリセット", "スマホのSDKナビを終了できませんでした");
+            }
+        });
         boolean active=MailNotificationService.recentTransitJson().optBoolean("navigationActive",false);
         boolean exitAvailable=MailNotificationService.hasMapsNavigationExitAction();
         boolean stopped=MailNotificationService.navigationListenerConnected() && !active && !exitAvailable;
@@ -6473,8 +6610,6 @@ public final class MainActivity extends Activity {
                     && android.os.SystemClock.elapsedRealtime()<deadline) Thread.sleep(50);
             stopped=!MailNotificationService.hasMapsNavigationExitAction();
         }
-        clearStoredNavigationRoute();navigationRouteRetryAfterMs=0;noRouteUntil=0;navigationArrivalPendingAt=0;navigationArrivalPendingDestination="";
-        TransitLocationTracker.setNavigationActive(false);setNavigationHudSuppressed(true);
         return new JSONObject().put("ok",true).put("lokiNavigationStopped",true).put("suppressed",true)
                 .put("navigationStopped",stopped).put("message",stopped
                 ? "ナビを停止しました。Googleマップの音声案内も終了しています。"

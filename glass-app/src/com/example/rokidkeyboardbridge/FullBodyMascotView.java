@@ -93,12 +93,12 @@ public final class FullBodyMascotView extends View {
     public void contactLocation(int region,float x,long now){contactRegion=region;buttonReaction.region(region);attention((x-.5f)*2,CharacterContactPoint.vertical(region,false)-.5f,now);}
     private final NaturalPosePolicy naturalPoses=new NaturalPosePolicy();private RestArtworkRenderer naturalArtwork;
     private void clearNaturalArtwork(){if(naturalArtwork!=null){naturalArtwork.release();naturalArtwork=null;}}
-    private boolean drawRestLayer(Canvas c,RestArtworkRenderer r,int motion,int face,long age,long now,boolean speaking,int alpha){if(alpha<=0||!r.readyForMotion(motion))return false;r.presence(hostResumed&&!visualHeld&&!restQuiet()&&CharacterMotionTuning.naturalPoses&&CharacterRenderBudget.quality<2);r.reaction(restReactions.kind(now),restReactions.direction(),restReactions.age(now));int save=alpha<255?c.saveLayerAlpha(0,0,getWidth(),getHeight(),alpha):c.save();c.drawColor(Color.BLACK);boolean drawn=r.draw(c,getWidth(),getHeight(),motion,face,age,now,speaking);c.restoreToCount(save);if(drawn)visualAction.frame(motion==8||motion==11?AvatarActionDirector.SEAT:AvatarActionDirector.LIE,now);return drawn;}
+    private boolean drawRestLayer(Canvas c,RestArtworkRenderer r,int motion,int face,long age,long now,boolean speaking,int alpha){if(alpha<=0||!r.readyForMotion(motion))return false;r.presence(hostResumed&&!visualHeld&&!restQuiet()&&CharacterMotionTuning.naturalPoses&&CharacterRenderBudget.quality<2);r.conversationType(embodied.motionType(now));r.strained(embodied.motionType(now)==ExpressiveReactionMotion.STRAIN);r.reaction(restReactions.kind(now),restReactions.direction(),restReactions.age(now));int save=alpha<255?c.saveLayerAlpha(0,0,getWidth(),getHeight(),alpha):c.save();c.drawColor(Color.BLACK);boolean drawn=r.draw(c,getWidth(),getHeight(),motion,face,age,now,speaking);c.restoreToCount(save);if(drawn){conversationExpressionDrawn(now);visualAction.frame(motion==8||motion==11?AvatarActionDirector.SEAT:AvatarActionDirector.LIE,now);}return drawn;}
     public String visualStatus(){long now=android.os.SystemClock.uptimeMillis();String action=visualAction.label(now);String preparation=approvedQuietArtwork==null?"":approvedQuietArtwork.preparationReason(now);return !action.isEmpty()?action:!preparation.isEmpty()?preparation:!visualReason.isEmpty()&&now>=visualReasonAt&&now-visualReasonAt<3000?visualReason:"";}
     public String visualDiagnostics(){return "姿勢："+(embodied.correctedRest()?"寝姿":seatedContact()?"座位":"立位")+"\n表示："+visualStatus()+"\n採用画像："+(approvedQuietArtwork==null?"未読込":approvedQuietArtwork.diagnostics(android.os.SystemClock.uptimeMillis()))+"\n表示リビジョン："+visualFence.revision()+"\n描画負荷："+CharacterRenderBudget.quality+"（0通常・1簡略・2静止寄り）\n"+visualLedger.summary()+"\n保存済み未対応件数："+getContext().getSharedPreferences("visual_diagnostics",0).getInt("unsupported",0)+"（立位／座位／寝姿／その他）"+java.util.Arrays.toString(new int[]{getContext().getSharedPreferences("visual_diagnostics",0).getInt("unsupported_0",0),getContext().getSharedPreferences("visual_diagnostics",0).getInt("unsupported_1",0),getContext().getSharedPreferences("visual_diagnostics",0).getInt("unsupported_2",0),getContext().getSharedPreferences("visual_diagnostics",0).getInt("unsupported_3",0)});}
     public void recoverVisual(){cancelScenario();recoverVisual(true);}
     private void recoverVisual(boolean manual){invalidPose=-1;invalidPoseRetry=0;if(approvedQuietArtwork!=null){approvedQuietArtwork.release();approvedQuietArtwork=null;}long now=android.os.SystemClock.uptimeMillis();if(manual)visualAction.begin(embodied.correctedRest()?"ねそべって":seatedContact()?"座って":"立って",now);visualAction.retry(now,manual);generation++;loading=idleLoading=false;loaded=-1;seatedFrames=idleFrames=motionFrames=transitionFrames=null;transitionCache[0]=transitionCache[1]=null;postureBridge.release();if(everydayGestures!=null){everydayGestures.release();everydayGestures=null;}if(restArtwork!=null){restArtwork.release();restArtwork=null;}clearNaturalArtwork();requestImage();if(embodied.correctedRest())restArtwork().request(embodied.restMotion(now));reconcileMotion();invalidate();}
-    public void stopVisualMotion(){warmth.clear();visualHeld=true;cancelSeatedLegMotion();if(approvedQuietArtwork!=null){int p=approvedQuietArtwork.selectedIndex();if(p>=0&&((ApprovedQuietPosePolicy.seatedIndex(p)&&currentVisualPosture()==1)||(!ApprovedQuietPosePolicy.seatedIndex(p)&&currentVisualPosture()==2)))quietArtworkChoice=p;}visualPlanEpoch++;deferredSteps=null;long now=android.os.SystemClock.uptimeMillis();visualPreviewEpoch++;if(scenarioSaved!=null){embodied.restorePreview(scenarioSaved,now);scenarioSaved=null;}visualAction.stop(now);postureBridge.cancel();if(everydayGestures!=null)everydayGestures.clearPreview();naturalPoses.pause(now);embodied.stopMotion(now);buttonReaction.clear();rapport.clear();restReactions.clear();affectionCue.clear();invalidate();}
+    public void stopVisualMotion(){endConversationExpression();warmth.clear();visualHeld=true;cancelSeatedLegMotion();if(approvedQuietArtwork!=null){int p=approvedQuietArtwork.selectedIndex();if(p>=0&&((ApprovedQuietPosePolicy.seatedIndex(p)&&currentVisualPosture()==1)||(!ApprovedQuietPosePolicy.seatedIndex(p)&&currentVisualPosture()==2)))quietArtworkChoice=p;}visualPlanEpoch++;deferredSteps=null;long now=android.os.SystemClock.uptimeMillis();visualPreviewEpoch++;if(scenarioSaved!=null){embodied.restorePreview(scenarioSaved,now);scenarioSaved=null;}visualAction.stop(now);postureBridge.cancel();if(everydayGestures!=null)everydayGestures.clearPreview();naturalPoses.pause(now);embodied.stopMotion(now);buttonReaction.clear();rapport.clear();restReactions.clear();affectionCue.clear();invalidate();}
     public void runVisualScenario(){if(restQuiet()||mode!=0)return;if(scenarioSaved!=null)embodied.restorePreview(scenarioSaved,android.os.SystemClock.uptimeMillis());final long ticket=++visualPreviewEpoch;scenarioSaved=embodied.capturePreview();scenarioSavedCommand=lastVisualCommand;scenarioSavedGain=CharacterMotionTuning.intentGain;scenarioSavedSpeed=CharacterMotionTuning.intentSpeed;String[] commands={"座って","説明の仕草","手を振って","立って"};for(int i=0;i<commands.length;i++){final int step=i;postDelayed(()->{if(ticket!=visualPreviewEpoch||restQuiet())return;scriptedVisualStep=true;try{if(step==1)previewConversationGesture(CharacterGestureLife.EXPLAIN,android.os.SystemClock.uptimeMillis());else setUserContext(commands[step]);}finally{scriptedVisualStep=false;}},i*2600L);}postDelayed(()->{if(ticket!=visualPreviewEpoch)return;restoreScenario(android.os.SystemClock.uptimeMillis());visualAction.stop(android.os.SystemClock.uptimeMillis());requestImage();invalidate();},11000);}
 
     private final RestConversationReaction restReactions=new RestConversationReaction();private boolean restVisualTurn;
@@ -108,7 +108,7 @@ public final class FullBodyMascotView extends View {
     private RestArtworkRenderer restArtwork;private RestArtworkRenderer restArtwork(){if(restArtwork==null)restArtwork=new RestArtworkRenderer(this);return restArtwork;}
     public void previewRest(int choice){if(choice==29&&!OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis())))setUserContext("手を重ねて横になって");if(!embodied.correctedRest()||choice==0)setUserContext("ねそべって");String[] commands={"ねそべって","寝返りを打って","寝たまま背伸びして","寝たまま照れた身じろぎをして","寝たまま手を振って","寝たままキス顔にして","寝たまま困った顔にして","寝たまませつない顔にして","寝たままこらえる顔にして","寝たまま微笑んで","寝たまま立膝にして","寝たまま脚を伸ばして","寝たまま立膝のまま身じろぎして","身じろぎを止めて","表情をおまかせにして","寝たままうれしい顔にして","寝たまま考える顔にして","寝たまま驚いた顔にして","寝たまま心配そうな顔にして","膝を抱えて座って","うつ伏せで本を読んで","横向きで休んで","軽くストレッチして","自然にいろんなポーズをとって","ポーズを固定して","手を重ねて横になって","両手を頭の後ろに置いて休んで","寝たまま頬に手を添えて","悪夢でうなされている感じにして","眠そうな顔にして","寝たまま身じろぎして","足を少し開いて"};if(choice>0&&choice<commands.length)setUserContext(commands[choice]);reconcileMotion();invalidate();}
     private final GestureRecency gestureRecency=new GestureRecency();
-    private String localVisualReplyRaw(String text,boolean quiet){if(EmbodiedScenePolicy.everydayCommand(text)>=0)return quiet?"ナビや録音の表示中です。終了してから動作を指定してください。":"今の姿勢に合わせて仕草を表示します。";if(AvatarActionDirector.stop(text))return "動きを止めて、現在の姿勢を保ちます。";int requestedPosture=AvatarActionDirector.posture(text);if(requestedPosture>=0&&requestedPosture<2&&text!=null&&text.length()<=80&&!ConversationEntryPolicy.discussion(text))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":AvatarActionDirector.acknowledgement(requestedPosture);if(EmbodiedScenePolicy.waveCommand(text)||EmbodiedScenePolicy.legCommand(text))return quiet?"ナビや録音の表示中です。終了してから動作を指定してください。":"今の姿勢に合わせて動きを表示します。";if(OffDutyPoseIntent.unavailable(text))return "枕や寝具は表示せず、くつろいだ寝姿にできます。";if(OffDutyPoseIntent.shift(text))return OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))?"寝姿のまま、肩と上体を小さく身じろぎさせます。":"先にくつろぎ寝姿を選んでください。";if(OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))&&OffDutyPoseIntent.sleepy(text))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":"寝姿を保って、眠そうな表情に切り替えます。";int automatic=NaturalPosePolicy.control(text);if(automatic>=0)return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":automatic==1?"会話に合わせ、同じ座り姿や寝姿の範囲で自然にくつろぎます。":"自然な姿勢の切り替えを止め、今の姿勢を保ちます。";if(embodied.correctedRest()&&ComfortPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))&&ComfortPoseIntent.unsupportedFace(RestAnimationIntent.action(text),embodied.restMotion(android.os.SystemClock.uptimeMillis())))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":(OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))?OffDutyPoseIntent.FACE_HELP:ComfortPoseIntent.FACE_HELP);int comfort=ComfortPoseIntent.action(text);if(comfort>=0)return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":ComfortPoseIntent.reply(comfort);if(RestAnimationIntent.applies(text,embodied.correctedRest()||embodied.clip(android.os.SystemClock.uptimeMillis(),false)==28||embodied.clip(android.os.SystemClock.uptimeMillis(),false)==29)){return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":RestAnimationIntent.reply(RestAnimationIntent.action(text));}String rest=RestPoseIntent.localReply(text,quiet);if(!rest.isEmpty())return rest;int repair=VisualRepairIntent.kind(text);if(repair==0)return "";if(quiet)return "ナビや録音の表示中です。終了してから姿勢を指定してください。";return repair==VisualRepairIntent.REPLAY?(embodied.canReplay()?"直前の動作をやり直します。":"やり直す動作がありません。姿勢を指定してください。"):(embodied.canUndo()?"一つ前の姿勢に戻します。":"戻せる姿勢はありません。");}
+    private String localVisualReplyRaw(String text,boolean quiet){if(ExpressiveReactionMotion.request(text))return quiet?"ナビ中は演出を控えます。":ExpressiveReactionMotion.strainRequest(text)?"今の姿勢のまま、少しこらえてから力を緩める動きを表示します。":"今の姿勢のまま、肩と上体をよじる動きを表示します。";if(EmbodiedScenePolicy.everydayCommand(text)>=0)return quiet?"ナビや録音の表示中です。終了してから動作を指定してください。":"今の姿勢に合わせて仕草を表示します。";if(AvatarActionDirector.stop(text))return "動きを止めて、現在の姿勢を保ちます。";int requestedPosture=AvatarActionDirector.posture(text);if(requestedPosture>=0&&requestedPosture<2&&text!=null&&text.length()<=80&&!ConversationEntryPolicy.discussion(text))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":AvatarActionDirector.acknowledgement(requestedPosture);if(EmbodiedScenePolicy.waveCommand(text)||EmbodiedScenePolicy.legCommand(text))return quiet?"ナビや録音の表示中です。終了してから動作を指定してください。":"今の姿勢に合わせて動きを表示します。";if(OffDutyPoseIntent.unavailable(text))return "枕や寝具は表示せず、くつろいだ寝姿にできます。";if(OffDutyPoseIntent.shift(text))return OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))?"寝姿のまま、肩と上体を小さく身じろぎさせます。":"先にくつろぎ寝姿を選んでください。";if(OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))&&OffDutyPoseIntent.sleepy(text))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":"寝姿を保って、眠そうな表情に切り替えます。";int automatic=NaturalPosePolicy.control(text);if(automatic>=0)return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":automatic==1?"会話に合わせ、同じ座り姿や寝姿の範囲で自然にくつろぎます。":"自然な姿勢の切り替えを止め、今の姿勢を保ちます。";if(embodied.correctedRest()&&ComfortPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))&&ComfortPoseIntent.unsupportedFace(RestAnimationIntent.action(text),embodied.restMotion(android.os.SystemClock.uptimeMillis())))return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":(OffDutyPoseIntent.active(embodied.restMotion(android.os.SystemClock.uptimeMillis()))?OffDutyPoseIntent.FACE_HELP:ComfortPoseIntent.FACE_HELP);int comfort=ComfortPoseIntent.action(text);if(comfort>=0)return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":ComfortPoseIntent.reply(comfort);if(RestAnimationIntent.applies(text,embodied.correctedRest()||embodied.clip(android.os.SystemClock.uptimeMillis(),false)==28||embodied.clip(android.os.SystemClock.uptimeMillis(),false)==29)){return quiet?"ナビや録音の表示中です。終了してから姿勢を指定してください。":RestAnimationIntent.reply(RestAnimationIntent.action(text));}String rest=RestPoseIntent.localReply(text,quiet);if(!rest.isEmpty())return rest;int repair=VisualRepairIntent.kind(text);if(repair==0)return "";if(quiet)return "ナビや録音の表示中です。終了してから姿勢を指定してください。";return repair==VisualRepairIntent.REPLAY?(embodied.canReplay()?"直前の動作をやり直します。":"やり直す動作がありません。姿勢を指定してください。"):(embodied.canUndo()?"一つ前の姿勢に戻します。":"戻せる姿勢はありません。");}
     private final CharacterRapportPolicy rapport=new CharacterRapportPolicy();
     public void cancelContactGestures(){embodied.clearScene();affectionCue.clear();rapport.clear();if(everydayGestures!=null)everydayGestures.clearPreview();invalidate();}
     public boolean waitingForReaction(long now){return rapport.waiting(now);}
@@ -170,9 +170,11 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     private int situationMask;
     private final FullBodyConversationContinuity continuity=new FullBodyConversationContinuity();
     public void setConversationActive(boolean value){continuity.active(value,android.os.SystemClock.uptimeMillis());}
-    public void endConversation(){
+    public void endConversation(){endConversation(false);}
+    private void endConversation(boolean clearPosture){endConversationExpression();
+        EmbodiedScenePolicy.Snapshot chosen=null;if(!clearPosture&&(embodied.fixedConversationPosture()||embodied.safeRestHold())){embodied.stopMotion(android.os.SystemClock.uptimeMillis());chosen=embodied.capture();}
         cancelSeatedLegMotion();
-        embodied.clear();restReactions.clear();naturalPoses.clear();clearNaturalArtwork();
+        embodied.clear();if(chosen!=null)embodied.restore(chosen,android.os.SystemClock.uptimeMillis());restReactions.clear();naturalPoses.clear();clearNaturalArtwork();
         rapport.clear();affectionCue.clear();continuity.clear();speechStance.reset();speechStance.observed(null);speechStance.scene("別の話","");
         speechExpression=-1;conversationMotionKind=-1;dramaticAuto=dramaticCycle=false;dramaticPreview=-1;
         situationMask=0;heavyBreathActive=rearStopActive=unwellActive=false;
@@ -280,19 +282,21 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     // One continuous clock and renderer for every still, including held special poses.
     // Face overlays remain aligned because the mesh leaves the face band untouched.
     private final long livingStarted=android.os.SystemClock.uptimeMillis();
+    private final float[] attachmentEyes=new float[4];
+    private float[] attachmentMesh;private int attachmentColumns,attachmentRows;
     private void drawLivingBitmap(Canvas canvas,Bitmap frame,float[] features){
         float faceBottom=features==null?.20f:(features[15]+Math.max(features[16]*.25f,features[18])+4)/features[1];
         drawLivingBitmap(canvas,frame,faceBottom);
     }
     private void drawLivingBitmap(Canvas canvas,Bitmap frame,float faceBottom){
-        if(CharacterRenderBudget.quality>=2){canvas.drawBitmap(frame,0,0,paint);return;}
-        if(!breathingEnabled&&activeMorph==null){canvas.drawBitmap(frame,0,0,paint);return;}
+        if(CharacterRenderBudget.quality>=2){attachmentMesh=null;canvas.drawBitmap(frame,0,0,paint);return;}
+        if(!breathingEnabled&&activeMorph==null){attachmentMesh=null;canvas.drawBitmap(frame,0,0,paint);return;}
         FullBodyBreathPolicy.resting(breathMesh,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis()-livingStarted,faceBottom);
         FullBodyLivingPosePolicy.apply(breathMesh,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis()-livingStarted,faceBottom,1);
         boolean rapportQuiet=previewPose>=0||dramaticPreview>=0||approvedMotionPreview>=0||heavyBreathActive||rearStopActive||unwellActive||FullBodyAffectionCue.negative(speechStance.kind())||(getContext() instanceof MainActivity&&((MainActivity)getContext()).quietCharacterVisuals());
         rapport.deform(breathMesh,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis(),mode,rapportQuiet,faceBottom);
-        if(activeMorph!=null){morphRenderer.draw(canvas,frame,paint,activeMorph,activeMorphWeight,getWidth(),getHeight(),legacyMorphScale,breathMesh,breathingEnabled);morphFrames++;}
-        else canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);
+        if(activeMorph!=null){morphRenderer.draw(canvas,frame,paint,activeMorph,activeMorphWeight,getWidth(),getHeight(),legacyMorphScale,breathMesh,breathingEnabled);morphFrames++;attachmentMesh=morphRenderer.drawnVertices();attachmentColumns=FullBodyMorphRenderer.COLUMNS;attachmentRows=FullBodyMorphRenderer.ROWS;}
+        else {attachmentMesh=breathMesh;attachmentColumns=FullBodyBreathPolicy.COLUMNS;attachmentRows=FullBodyBreathPolicy.ROWS;canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);}
     }
     private void drawDramaticBreathFrame(Canvas canvas,int index,float alpha,boolean add,long elapsed){
         Bitmap frame=dramaticFrames[index];if(frame==null||frame.isRecycled()||alpha<=0)return;
@@ -313,7 +317,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     }
     public void setPreviewPose(int id){clearRecoveryArtwork();if(id>=0){previousAppearance=new AppearanceState();visualFence.changed();visualHeld=false;}cancelScenario();EmbodiedScenePolicy.Snapshot before=embodied.capture();visualPlanEpoch++;deferredSteps=null;noticePosture=null;endConversation();dramaticPreview=-1;approvedMotionPreview=-1;previewPose=id<0?-1:Math.min(180,id);if(previewPose>=0){lastVisualCommand=FullBodyMotionPolicy.isSeated(previewPose)?"座って":"立って";embodied.user(lastVisualCommand,android.os.SystemClock.uptimeMillis());embodied.rememberManual(before);}requestImage();reconcileMotion();}
     public void setApprovedMotionPreview(int kind){if(kind>=0&&kind<=2){previousAppearance=new AppearanceState();visualFence.changed();visualHeld=false;}
-        endConversation();
+        endConversation(true);
         if(kind<0||kind>2){setPreviewPose(-1);return;}
         dramaticPreview=-1;approvedMotionPreview=kind;previewPose=-1;
         heavyBreathActive=rearStopActive=unwellActive=false;
@@ -339,6 +343,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
         return true;
     }
     private void applyVisualContext(String prompt){
+        endConversationExpression();
         if(EmbodiedScenePolicy.visualCommand(prompt))quietArtworkChoice=-1;
         if(!scriptedVisualStep){visualPreviewEpoch++;if(scenarioSaved!=null){embodied.restorePreview(scenarioSaved,android.os.SystemClock.uptimeMillis());scenarioSaved=null;visualAction.stop(android.os.SystemClock.uptimeMillis());postureBridge.cancel();requestImage();}}
         long now=android.os.SystemClock.uptimeMillis();
@@ -487,7 +492,22 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
         }
         canvas.restoreToCount(saved);layerPaint.setXfermode(null);layerPaint.setAlpha(255);
     }
+    private final ConversationExpressiveMotion conversationExpression=new ConversationExpressiveMotion();
+    private EmbodiedScenePolicy.PreviewState conversationExpressionBase;private long conversationExpressionUntil;private boolean conversationBreathOwned,conversationExpressionRendered;private int conversationExpressionType;
+    private void endConversationExpression(){if(conversationExpressionBase!=null){embodied.restorePreview(conversationExpressionBase,android.os.SystemClock.uptimeMillis());conversationExpressionBase=null;conversationExpressionUntil=0;conversationExpressionRendered=false;conversationExpressionType=0;if(conversationBreathOwned){heavyBreathActive=false;conversationBreathOwned=false;}}}
+    private void prepareConversationExpression(long now){if(conversationExpressionBase==null)return;if(now>=conversationExpressionUntil||restQuiet()||visualHeld){endConversationExpression();return;}if(!conversationExpressionRendered){if(conversationBreathOwned)heavyBreathStarted=now;else embodied.restartConversationReactionClock(now);}}
+    private void conversationExpressionDrawn(long now){if(conversationExpressionBase!=null&&!conversationExpressionRendered){conversationExpressionRendered=true;conversationExpressionUntil=now+(conversationExpressionType==ConversationExpressiveMotion.BREATH?ExpressiveReactionMotion.BREATH_DURATION:ExpressiveReactionMotion.DURATION);}}
+    private void observeConversationExpression(String answer,long now){
+        int type=conversationExpression.observe(userContext,answer,speechStance.kind(),restQuiet()||visualHeld,now);
+        if(type==ConversationExpressiveMotion.STOP){if(conversationExpressionBase!=null){endConversationExpression();heavyBreathActive=false;}if(ConversationExpressiveMotion.recovery(answer)&&speechStance.kind()!=FullBodyPoseCatalog.Kind.REFUSE&&speechStance.kind()!=FullBodyPoseCatalog.Kind.ANGER){speechStance.observed(null);speechStance.reset();speechStance.pose("呼吸を整えます。",conversationBasePose);}return;}
+        if(type==ConversationExpressiveMotion.BREATH&&conversationExpressionBase!=null&&conversationExpressionType!=ConversationExpressiveMotion.BREATH)endConversationExpression();
+        if(type<=0||!embodied.canConversationReact(now))return;
+        conversationExpressionBase=embodied.capturePreview();conversationExpressionType=type;conversationExpressionRendered=false;conversationExpressionUntil=now+12000;
+        if(type==ConversationExpressiveMotion.BREATH&&!embodied.fixedConversationPosture()&&!seatedContact()&&!embodied.correctedRest()){heavyBreathActive=true;heavyBreathStarted=now;conversationBreathOwned=true;}
+        else {if(type==ConversationExpressiveMotion.BREATH)heavyBreathActive=false;embodied.conversationReaction(type,now);}
+    }
     public void beginSpeech(String answer){
+        endConversationExpression();conversationExpression.begin();
         long now=android.os.SystemClock.uptimeMillis();boolean keep=continuity.holds(now);
         if(!keep){dramaticPreview=-1;dramaticAuto=dramaticCycle=false;situationMask=0;}
         conversationBasePose=keep?continuity.pose():loaded>=0&&FullBodyMotionPolicy.isSeated(loaded)?168:4;
@@ -509,7 +529,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
         FullBodySpeechStance.Cue local=FullBodyScenePolicy.evaluate(userContext,answer);
         if(local==null)local=FullBodySpeechStance.classify(answer);
         if(getVisibility()==VISIBLE)FullBodyReactionAudit.record(getContext(),userContext,answer,speechExpression,semantic==null?null:semantic.cue,local);
-        updateDramaticConversation(answer,true);requestImage();reconcileMotion();
+        updateDramaticConversation(answer,true);observeConversationExpression(answer,now);requestImage();reconcileMotion();
     }
     public void setSpeechText(String text){
         if(text==null||text.length()==0){
@@ -522,12 +542,12 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
         }
         FullBodySpeechStance.Cue explicit=FullBodySpeechStance.classify(text);
         if(explicit!=null){
-            heavyBreathActive=heavyBreathActive&&FullBodyHeavyBreathPolicy.eligible(speechStance.kind(),false);
+            if(!conversationBreathOwned)heavyBreathActive=heavyBreathActive&&FullBodyHeavyBreathPolicy.eligible(speechStance.kind(),false);
             rearStopActive=rearStopActive&&speechStance.kind()==FullBodyPoseCatalog.Kind.REFUSE;
             if(speechStance.kind()==FullBodyPoseCatalog.Kind.RECOVERY||speechStance.kind()==FullBodyPoseCatalog.Kind.JOY||speechStance.kind()==FullBodyPoseCatalog.Kind.REFUSE||speechStance.kind()==FullBodyPoseCatalog.Kind.ANGER)unwellActive=false;
         }
         affectionCue.answer(text,speechStance.kind(),android.os.SystemClock.uptimeMillis());
-        updateDramaticConversation(text,false);
+        updateDramaticConversation(text,false);observeConversationExpression(text,android.os.SystemClock.uptimeMillis());
         if(speechExpression>=0)android.util.Log.i("LokiFullBody","Speech reaction pose="+speechExpression+" tags="+FullBodyPoseCatalog.ALL[speechExpression].kinds);
         requestImage();reconcileMotion();
     }
@@ -535,7 +555,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     private boolean manualPenRequested;
     private long manualPenStarted;
     public void startPenPickup(){
-        endConversation();
+        endConversation(true);
         dramaticPreview=-1;cancelPerformance();previewPose=-1;
         manualPenPose=loaded>=0?loaded:FullBodyMotionPolicy.poseForState(expression,mode);
         manualPenKind=FullBodyMotionPolicy.isSeated(manualPenPose)?2:3;
@@ -545,7 +565,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     private Bitmap[] performanceFrames;
     private boolean performanceRequested,performanceLoading;
     private long performanceStarted;
-    public void startPerformance(){endConversation();dramaticPreview=-1;manualPenRequested=false;manualPenStarted=0;previewPose=-1;performanceRequested=true;performanceStarted=0;requestImage();reconcileMotion();}
+    public void startPerformance(){endConversation(true);dramaticPreview=-1;manualPenRequested=false;manualPenStarted=0;previewPose=-1;performanceRequested=true;performanceStarted=0;requestImage();reconcileMotion();}
     public void cancelPerformance(){manualPenRequested=false;manualPenStarted=0;performanceRequested=false;performanceStarted=0;invalidate();}
     private boolean performing(long now){return performanceRequested||(performanceStarted>0&&now-performanceStarted<FullBodyPerformancePolicy.TOTAL);}
     private void requestPerformanceFrames(){
@@ -706,7 +726,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
             invalidate();
             long now=android.os.SystemClock.uptimeMillis();
             if(visualAction.recovery(now))recoverVisual(false);
-            boolean moving=recoverySelection>=0&&recoveryStrength>0&&!visualHeld||warmth.active(now)||approvedQuietArtwork!=null&&approvedQuietArtwork.transitioning(now)||postureBridge.active(now)||previousBitmap!=null||transitionFrames!=null||buttonReaction.active(now)||embodied.moving(now)||restReactions.moving(now)||naturalPoses.moving(now)
+            boolean moving=conversationExpressionBase!=null||recoverySelection>=0&&recoveryStrength>0&&!visualHeld||warmth.active(now)||approvedQuietArtwork!=null&&approvedQuietArtwork.transitioning(now)||postureBridge.active(now)||previousBitmap!=null||transitionFrames!=null||buttonReaction.active(now)||embodied.moving(now)||restReactions.moving(now)||naturalPoses.moving(now)
                 ||rapport.life.moving(now)||dramaticPreview>=0||performing(now)||pickingPen(now)
                 ||everydayGestures!=null&&(everydayGestures.active(now)||everydayGestures.transitioning(now));
             postDelayed(this, CharacterFrameCadence.delay(mode==2,moving,mode==1));
@@ -878,12 +898,13 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     private void drawAttachedFrame(Canvas canvas,int id,long elapsed){
         Bitmap frame=attachedFrames[id];if(frame==null||frame.isRecycled())return;float[] f=FullBodyAttachedMotion.FEATURES[id];float scale=FullBodyAttachedMotion.scale(id,getWidth(),getHeight());float left=CharacterViewport.left(getWidth(),(f[2]+f[8])*.5f,scale),top=FullBodyAttachedMotion.top(id,getHeight(),scale);float[] b=FullBodyAttachedMotion.BOUNDS[id];
         int saved=canvas.save();canvas.rotate(FullBodyAttachedMotion.rock(id,elapsed),left+(b[0]+b[1])*.5f*scale,getHeight()-6);canvas.translate(left,top);canvas.scale(scale*f[0]/frame.getWidth(),scale*f[1]/frame.getHeight());paint.setAlpha(255);frameLayers++;
-        if(id==0&&breathingEnabled){float faceBottom=(f[15]+Math.max(f[16]*.25f,f[18])+4)/f[1];FullBodyBreathPolicy.resting(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,faceBottom);FullBodyCyberMotion.rough(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,faceBottom);canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);}else drawLivingBitmap(canvas,frame,f);long now=android.os.SystemClock.uptimeMillis();attachedFaces[id].drawFeatures(canvas,frame,f,now,mode==2,true);situationEffects.draw(canvas,frame,f,now,effectiveEffects()|FullBodyAttachedMotion.effects(FullBodyAttachedMotion.FIRST_SCENE+id));canvas.restoreToCount(saved);
+        if(id==0&&breathingEnabled){float faceBottom=(f[15]+Math.max(f[16]*.25f,f[18])+4)/f[1];FullBodyBreathPolicy.resting(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,faceBottom);FullBodyCyberMotion.rough(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,faceBottom);{attachmentMesh=breathMesh;attachmentColumns=FullBodyBreathPolicy.COLUMNS;attachmentRows=FullBodyBreathPolicy.ROWS;canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);}}else drawLivingBitmap(canvas,frame,f);long now=android.os.SystemClock.uptimeMillis();attachedFaces[id].drawFeatures(canvas,frame,f,now,mode==2,true);situationEffects.draw(canvas,frame,f,now,effectiveEffects()|FullBodyAttachedMotion.effects(FullBodyAttachedMotion.FIRST_SCENE+id));canvas.restoreToCount(saved);
     }
 
     @Override protected void onDraw(Canvas canvas) {
         frameLayers=0;
         super.onDraw(canvas);
+        prepareConversationExpression(android.os.SystemClock.uptimeMillis());
         long everydayNow=android.os.SystemClock.uptimeMillis();naturalPoses.enabled(CharacterMotionTuning.naturalPoses);
         VirtualContactPolicy.Frame contact=getContext() instanceof MainActivity?((MainActivity)getContext()).virtualContactFrame():VirtualContactPolicy.Frame.EMPTY;
         boolean contactQuiet=getContext() instanceof MainActivity&&((MainActivity)getContext()).quietCharacterVisuals();
@@ -913,7 +934,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
             boolean restDrawn=drawRestLayer(canvas,restArtwork(),base,face,embodied.local(everydayNow),everydayNow,mode==2&&mouthActive(),blend>=1?0:255);if(blend>0)restDrawn|=drawRestLayer(canvas,secondary,selected,face,naturalPoses.age(everydayNow),everydayNow,false,Math.round(255*blend));if(restDrawn)return;}
         naturalPoses.select(-1,everydayNow,mode,true,false,false);clearNaturalArtwork();
         int embodiedClip=embodied.clip(everydayNow,contactQuiet,embodied.posture()==1||embodied.posture()<0&&FullBodyMotionPolicy.isSeated(loaded));
-        if(loaded>=0&&embodiedClip>=0&&embodied.allowed(speechStance.kind())&&previewPose<0&&approvedMotionPreview<0){everyday().rapport(null,mode);everyday().lyingExpression(embodied.face());everyday().contactPose(embodied.selected(everydayNow)%4,0);if(everyday().draw(canvas,getWidth(),getHeight(),embodiedClip,embodied.local(everydayNow),everydayNow,embodied.motionType(everydayNow))){visualAction.frame(embodiedClip==28||embodiedClip==29?AvatarActionDirector.LIE:embodied.posture()==1?AvatarActionDirector.SEAT:AvatarActionDirector.STAND,everydayNow);return;}}
+        if(loaded>=0&&embodiedClip>=0&&embodied.allowed(speechStance.kind())&&previewPose<0&&approvedMotionPreview<0){everyday().rapport(null,mode);everyday().lyingExpression(embodied.face());everyday().contactPose(embodied.selected(everydayNow)%4,0);if(everyday().draw(canvas,getWidth(),getHeight(),embodiedClip,embodied.local(everydayNow),everydayNow,embodied.motionType(everydayNow))){conversationExpressionDrawn(everydayNow);visualAction.frame(embodiedClip==28||embodiedClip==29?AvatarActionDirector.LIE:embodied.posture()==1?AvatarActionDirector.SEAT:AvatarActionDirector.STAND,everydayNow);return;}}
         if(loaded>=0&&contact.visible()&&!contactQuiet&&!FullBodyAffectionCue.negative(speechStance.kind())&&!heavyBreathActive&&!rearStopActive&&!unwellActive&&!performing(everydayNow)&&!pickingPen(everydayNow)&&previewPose<0&&dramaticPreview<0&&approvedMotionPreview<0){
             everyday().rapport(null,mode);everyday().lyingExpression(embodied.face());everyday().contactPose(VirtualContactPresentation.frame(contact),VirtualContactPresentation.pulse(contact,System.currentTimeMillis())*(mode==2?.25f:1f));
             if(everyday().draw(canvas,getWidth(),getHeight(),FullBodyMotionPolicy.isSeated(loaded)?23:22,1200,everydayNow))return;
@@ -1008,7 +1029,8 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
                 Bitmap frame=heavyBreathFrames[FullBodyHeavyBreathPolicy.frame(now-heavyBreathStarted)];
                 // Whole-image canvases retain the approved margins and closed eyes.
                 // Preserve the drawn expression while allowing local eyelid and speech movement.
-                drawApprovedFrame(canvas,frame,1,false);
+                long age=now-heavyBreathStarted;
+                drawApprovedMorph(canvas,heavyBreathFrames[FullBodyHeavyBreathPolicy.from(age)],heavyBreathFrames[FullBodyHeavyBreathPolicy.to(age)],FullBodyHeavyBreathPolicy.blend(age),1);conversationExpressionDrawn(now);
                 return;
             }
         }
@@ -1148,6 +1170,7 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
     boolean inspectionHasTransition(int from,int to){morphRenderer.load(getContext());return morphRenderer.field(from,to)!=null;}
     void releaseInspection(){postureBridge.release();naturalPoses.cancel();clearNaturalArtwork();faceAnimator.clear();if(restArtwork!=null){restArtwork.release();restArtwork=null;}}
     private void drawFrame(Canvas canvas,Bitmap frame,int pose,long elapsed,float fraction,float opacity,boolean add){
+        attachmentMesh=null;attachmentColumns=attachmentRows=0;
         if(opacity<=0 || frame==null || frame.isRecycled())return;
         frameLayers++;
         int alpha=Math.round(255*Math.min(1,opacity));
@@ -1173,13 +1196,13 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
             FullBodyLivingPosePolicy.apply(breathMesh,frame.getWidth(),frame.getHeight(),livingTime(),faceBottom,FullBodyLivingPosePolicy.profile(pose,f));
             if(FullBodyCyberMotion.groupForPose(pose)>=0&&(situationMask&4)!=0)FullBodyCyberMotion.rough(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,faceBottom);
             stabilizeSeatedMesh(pose,frame);if(CharacterRenderBudget.quality<2)rapport.deform(breathMesh,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis(),mode,restQuiet(),seatedFaceBottom(pose));
-            morphRenderer.draw(canvas,frame,paint,activeMorph,activeMorphWeight,getWidth(),getHeight(),scale,breathMesh,breathingEnabled,faceBottom,CoolSmilePolicy.supports(pose)||activeMorphRigidFace);morphFrames++;
+            morphRenderer.draw(canvas,frame,paint,activeMorph,activeMorphWeight,getWidth(),getHeight(),scale,breathMesh,breathingEnabled,faceBottom,CoolSmilePolicy.supports(pose)||activeMorphRigidFace);morphFrames++;attachmentMesh=morphRenderer.drawnVertices();attachmentColumns=FullBodyMorphRenderer.COLUMNS;attachmentRows=FullBodyMorphRenderer.ROWS;
         }else if(breathingEnabled&&CharacterRenderBudget.quality<2&&mode==2&&speechStance.laughing()&&pose<181&&FullBodyPoseCatalog.ALL[pose].supports(FullBodyPoseCatalog.Kind.JOY)){
             float[] laughFeatures=FullBodyFaceAnimator.features(pose);
             float laughFace=laughFeatures==null?.20f:(laughFeatures[15]+Math.max(laughFeatures[16]*.25f,laughFeatures[18])+4)/laughFeatures[1];
             FullBodyBreathPolicy.laugh(breathMesh,frame.getWidth(),frame.getHeight(),elapsed,laughFace);
             stabilizeSeatedMesh(pose,frame);if(CharacterRenderBudget.quality<2)rapport.deform(breathMesh,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis(),mode,restQuiet(),seatedFaceBottom(pose));
-            canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);
+            {attachmentMesh=breathMesh;attachmentColumns=FullBodyBreathPolicy.COLUMNS;attachmentRows=FullBodyBreathPolicy.ROWS;canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);}
         }else if(breathingEnabled&&CharacterRenderBudget.quality<2){
             float[] f=FullBodyFaceAnimator.features(pose);
             float faceBottom=f==null?.20f:(f[15]+Math.max(f[16]*.25f,f[18])+4)/f[1];
@@ -1187,11 +1210,16 @@ viewportHeadGuard.apply(canvas,getWidth(),getHeight());super.draw(canvas);}catch
             FullBodyBreathPolicy.resting(breathMesh,frame.getWidth(),frame.getHeight(),living,faceBottom);
             FullBodyLivingPosePolicy.apply(breathMesh,frame.getWidth(),frame.getHeight(),living,faceBottom,FullBodyLivingPosePolicy.profile(pose,f));
             stabilizeSeatedMesh(pose,frame);if(CharacterRenderBudget.quality<2)rapport.deform(breathMesh,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,frame.getWidth(),frame.getHeight(),android.os.SystemClock.uptimeMillis(),mode,restQuiet(),seatedFaceBottom(pose));
-            canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);
+            {attachmentMesh=breathMesh;attachmentColumns=FullBodyBreathPolicy.COLUMNS;attachmentRows=FullBodyBreathPolicy.ROWS;canvas.drawBitmapMesh(frame,FullBodyBreathPolicy.COLUMNS,FullBodyBreathPolicy.ROWS,breathMesh,0,null,0,paint);}
         }else drawLivingBitmap(canvas,frame,FullBodyFaceAnimator.features(pose));
+        int attachedFace=canvas.save();float[] faceAnchors=FullBodyFaceAnimator.features(pose);
+        if(attachmentMesh!=null&&faceAnchors!=null){float sx=frame.getWidth()/faceAnchors[0],sy=frame.getHeight()/faceAnchors[1],lx=faceAnchors[2]*sx,ly=faceAnchors[3]*sy,rx=faceAnchors[8]*sx,ry=faceAnchors[9]*sy;
+            MeshAttachment.map(attachmentMesh,attachmentColumns,attachmentRows,frame.getWidth(),frame.getHeight(),lx,ly,attachmentEyes,0);MeshAttachment.map(attachmentMesh,attachmentColumns,attachmentRows,frame.getWidth(),frame.getHeight(),rx,ry,attachmentEyes,2);
+            float before=(float)Math.hypot(rx-lx,ry-ly),after=(float)Math.hypot(attachmentEyes[2]-attachmentEyes[0],attachmentEyes[3]-attachmentEyes[1]);if(before>1&&after>1){canvas.translate((attachmentEyes[0]+attachmentEyes[2])*.5f,(attachmentEyes[1]+attachmentEyes[3])*.5f);canvas.rotate((float)Math.toDegrees(Math.atan2(attachmentEyes[3]-attachmentEyes[1],attachmentEyes[2]-attachmentEyes[0])-Math.atan2(ry-ly,rx-lx)));canvas.scale(after/before,after/before);canvas.translate(-(lx+rx)*.5f,-(ly+ry)*.5f);}}
         faceAnimator.draw(canvas,frame,pose,frameClock(),mode==2&&mouthActive());
-        if(FullBodyCyberMotion.groupForPose(pose)>=0||mode==2||continuity.holds(frameClock()))situationEffects.draw(canvas,frame,FullBodyFaceAnimator.features(pose),frameClock(),effectiveEffects());
-        rokidGlasses.draw(canvas,frame,pose);
+        if(FullBodyCyberMotion.groupForPose(pose)>=0||mode==2||continuity.holds(frameClock()))situationEffects.draw(canvas,frame,faceAnchors,frameClock(),effectiveEffects());
+        canvas.restoreToCount(attachedFace);
+        rokidGlasses.draw(canvas,frame,pose,attachmentMesh,attachmentColumns,attachmentRows);
         canvas.restoreToCount(local);
         if(layered)canvas.restoreToCount(layer);
         visualAction.passiveFrame(FullBodyMotionPolicy.isSeated(pose)?AvatarActionDirector.SEAT:AvatarActionDirector.STAND,frameClock());

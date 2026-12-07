@@ -519,6 +519,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private long navigationVoiceResumeUntil,navigationClarificationUntil,navigationLastSpokenAt,navigationRepeatClarifyUntil;
     private final NavigationJourneyCues navigationJourneyCues=new NavigationJourneyCues();
     private long navigationStatusTicket;private boolean navigationGuidancePaused;
+    private Runnable navigationFreshnessWatch;private long navigationFreshnessGeneration;private String navigationCalendarNotice="";private String navigationConnectionNotice="";
     private String navigationEntryNotice="",navigationSavedSummary="",navigationLinkedMemo="",navigationRideHeading="",navigationPresentationMode="";private boolean navigationAdaptivePresentation=true;private int navigationWalkingTiming=1,navigationBicycleTiming=1;private final NavigationPocketRoute navigationPocketRoute=new NavigationPocketRoute();
     private void queueNavigationStatus(String message,boolean recovering){final long ticket=++navigationStatusTicket,start=android.os.SystemClock.elapsedRealtime();final String route=navigationRouteIdentity;handler.post(new Runnable(){public void run(){long now=android.os.SystemClock.elapsedRealtime();if(ticket!=navigationStatusTicket||!route.equals(navigationRouteIdentity)||!mapNavigationActive||navigationHudSuppressed||wearPause.removed()||!activityForeground||navigationGuidancePaused||!getSharedPreferences("navigation_display",MODE_PRIVATE).getBoolean("assistance_voice",true)||now-start>10000||recovering&&navigationGuidanceUsable)return;if(message.equals("移動方向を確認できました。")&&!navigationConversationPositionConfirmed)return;if(message.startsWith("出発方向を確認中")&&navigationWalkData!=null&&navigationWalkData.optBoolean("headingConfirmed"))return;if(geminiRequestActive||nativeSpeechSession.remaining(now)>0||now<navigationPriorityUntil||continuousVoiceInput!=null&&continuousVoiceInput.speaking()){handler.postDelayed(this,250);return;}try{if(sendRokidPhoneTtsNative(message,true,ttsGeneration))navigationPriorityUntil=now+Math.min(18000,estimatePhoneTtsFinalDurationMs(message)+1200);}catch(Exception ignored){}}});}
     private long navigationInfoTicket;
@@ -540,7 +541,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private boolean navigationReviewOpen,navigationReviewCommitting;
     private void disposeGlassNavigationReview(){cancelGlassNavigationReview();if(navigationDestinationDialog!=null){navigationDestinationDialog.dismiss();navigationDestinationDialog=null;}navigationPreviewJob.close();}
-    private void cancelGlassNavigationReview(){if(!navigationMutationInFlight.get())navigationReviewCommitting=false;if(navigationReviewLoading!=null){navigationReviewLoading.dismiss();navigationReviewLoading=null;}navigationPreviewPending=false;navigationPreviewJob.cancel();navigationSmoothMetrics.count("searchCancelled");navigationReviewTicket++;navigationReviewOpen=false;if(navigationChoiceDialog!=null)navigationChoiceDialog.dismiss();if(navigationCommitDialog!=null){navigationCommitDialog.dismiss();navigationCommitDialog=null;}}
+    private void cancelGlassNavigationReview(){spokenNavigationStart=null;spokenNavigationCandidates=null;spokenNavigationSelect=null;if(!navigationMutationInFlight.get())navigationReviewCommitting=false;if(navigationReviewLoading!=null){navigationReviewLoading.dismiss();navigationReviewLoading=null;}navigationPreviewPending=false;navigationPreviewJob.cancel();navigationSmoothMetrics.count("searchCancelled");navigationReviewTicket++;navigationReviewOpen=false;if(navigationChoiceDialog!=null)navigationChoiceDialog.dismiss();if(navigationCommitDialog!=null){navigationCommitDialog.dismiss();navigationCommitDialog=null;}}
     private String navigationEtaNotice="",navigationEtaSpoken="";
     private void recoverNavigationAfterRecognition(){
         navigationChangeConfirmation.clear();navigationClarificationUntil=0;
@@ -2726,7 +2727,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     if(which==26){showVirtualContactMenu();return;}
                     if(which==25){showRapportPreview();return;}
                     if(which==24){showMotionPreference();return;}
-                    if(which==23){showEverydayBodyGestures();return;}
+                    if(which==25){showUndoBoardOnGlass();return;}if(which==26){showNavigationFixedLayout();return;}if(which==23){showEverydayBodyGestures();return;}
                     if(which==22){showPortraitExpressions();return;}
                     if(which==21){showHudStatusDetails();return;}
                     if(which==20){showNavigationDetailMenu();return;}
@@ -2833,7 +2834,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             JSONObject state=KeepCaptureState.snapshot(this,true);
             handler.post(()->{
                 if(!isDestroyed()&&dialog.isShowing()) NavigationChoiceDialog.updateHeading(dialog,
-                    keepMenuStatus()+"\n"+KeepCapturePolicy.menuCounts(state,PhotoRecorderService.active!=null));
+                    keepMenuStatus()+"\n"+KeepCapturePolicy.menuCounts(state,PhotoRecorderService.active!=null)+keepPerformanceLabel());
             });
         },"KeepRetainedCount").start();
     }
@@ -2999,6 +3000,45 @@ public final class MainActivity extends Activity implements SensorEventListener 
         });
     }
 
+    private void showMuseSettings() {
+        EditText key = new EditText(this);
+        key.setInputType(129);
+        key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        key.setHint(MuseConversation.configured(getPreferences()) ? "保存済み（空欄で維持）" : "Meta Model APIキー");
+        AlertDialog dialog = new LokiAlertDialogBuilder(this).setTitle("テキスト会話エンジン")
+                .setMessage("Museを選ぶと、テキスト入力と会話の参照文脈をMetaへ送信します。画像・検索・予定操作などはGeminiを使います。")
+                .setView(key).setPositiveButton("Museを選ぶ", null).setNeutralButton("Geminiを選ぶ", null)
+                .setNegativeButton("戻る", null).create();
+        dialog.show();
+        dialog.getButton(-1).setOnClickListener(v -> saveMuseSettings(dialog, true, key.getText().toString().trim()));
+        dialog.getButton(-3).setOnClickListener(v -> saveMuseSettings(dialog, false, ""));
+    }
+
+    private void saveMuseSettings(AlertDialog dialog, boolean enabled, String key) {
+        try {
+            MuseConversation.save(getPreferences(), enabled, key);
+            setStatus(enabled ? "テキスト会話：Muse" : "テキスト会話：Gemini", Color.GREEN);
+            dialog.dismiss();
+        } catch (Exception failure) {
+            android.widget.Toast.makeText(this, "APIキーと保存設定を確認してください。", android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private String requestMuseConversation(String prompt) throws Exception {
+        requireCurrentProviderTurn();
+        HttpURLConnection connection = (HttpURLConnection)new URL("https://api.meta.ai/v1/responses").openConnection();
+        activeGeminiConnection = connection;
+        try {
+            markGeminiRequestStarted();
+            String reply = MuseConversation.request(connection, getPreferences(), prompt);
+            requireCurrentProviderTurn();
+            return reply;
+        } finally {
+            connection.disconnect();
+            if (activeGeminiConnection == connection) activeGeminiConnection = null;
+        }
+    }
+
     public void showApiKeyDialog() {
         LinearLayout linearLayout = new LinearLayout(this);
         linearLayout.setOrientation(1);
@@ -3036,7 +3076,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 MainActivity.this.pushCustomInstructionsToPhoneAsync();
                 MainActivity.this.setStatus("Gemini設定を保存しました", Color.rgb(90, 220, 120));
             }
-        }).setNegativeButton("キャンセル", (DialogInterface.OnClickListener) null).show();
+        }).setNeutralButton(getPreferences().getBoolean(MuseConversation.ENABLED,false) ? "会話：Muse" : "会話：Gemini", (d,w)->showMuseSettings()).setNegativeButton("キャンセル", (DialogInterface.OnClickListener) null).show();
     }
 
     /* JADX INFO: Access modifiers changed from: private */
@@ -4514,11 +4554,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private final NavigationDisplayContinuity navigationDisplayContinuity=new NavigationDisplayContinuity();
     private void refreshNavigationOverviewLive(){if(navigationOverviewView==null||navigationOverviewScroll==null||navigationOverviewScroll.getVisibility()!=View.VISIBLE)return;navigationOverviewView.bindLive(navigationOverviewLiveData==null?"案内の受信待ち":navigationOverviewLiveData.render(android.os.SystemClock.elapsedRealtime(),navigationReceiveFailure));if(navigationMap!=null)navigationMap.invalidate();}
+    private int navigationSessionGeneration;
+
     private void pollPhoneTransitAsync() {
         if (this.transitPollInFlight) {
             return;
         }
         this.transitPollInFlight = true;
+        final int sessionGeneration = navigationSessionGeneration;
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -4578,6 +4621,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     final JSONObject guidanceJourney=json.optJSONObject("journey"),walkData=json.optJSONObject("walkProgress");
                     final boolean guidanceHeld=json.optBoolean("guidancePaused")||json.optBoolean("arrivalPending");
                     final String changeMessage=json.optString("routeChange",""),powerLabel=json.optString("positionUpdateMode",""),stopoverSummary=json.optString("stopover","");
+                    final String calendarNotice=json.optString("calendarArrivalNotice","");final String connectionNotice=json.optString("connectionNotice","");
                     final String guidancePhase=json.optString("phase",""),recoveryMessage=json.optString("recoveryMessage",""),guidanceStatus=json.optString("guidanceStatus","");
                     final long routeRevision=json.optLong("routeGeneration",json.optLong("routeTime",0));
                     final String maneuverKey=json.optString("maneuverKey","");
@@ -4609,6 +4653,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     navigationSmoothMetrics.mark("packetProcess",packetReceivedNanos);final long uiQueuedAt=System.nanoTime();MainActivity.this.handler.post(new Runnable() {
                         @Override
                         public void run() {
+                            if (sessionGeneration != navigationSessionGeneration) return;
                             android.view.Choreographer.getInstance().postFrameCallback(frame->{long actualFrame=System.nanoTime();navigationSmoothMetrics.sample("receiveToFrame",actualFrame-packetReceivedNanos);NavigationPipelineTiming.fixAge(navigationSmoothMetrics,receivedTiming,bridgeRoundTripNanos,packetReceivedNanos,actualFrame);});navigationSmoothMetrics.mark("uiQueue",uiQueuedAt);if(recovered){clearNavigationPendingCues();navigationSmoothMetrics.count("reconnect");/* Passive link changes must not dismiss a route choice. */}
                             if(startupNavigationBlocked){
                                 if(!autoDisplayEligible){navigationPollDelayMs=2000;return;}
@@ -4619,7 +4664,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                             boolean invalidCue=guidanceHeld||!guidanceUsable||!("transit".equals(routeMode)?NavigationSpeechPolicy.transitFix(System.currentTimeMillis(),locationTime,accuracy):NavigationTurnCue.fresh(System.currentTimeMillis(),locationTime,accuracy))||!maneuverKey.equals(navigationManeuverKey)||!routeIdentity.equals(navigationRouteIdentity)||routeRevision!=navigationRouteRevision;
                             if(invalidCue&&android.os.SystemClock.elapsedRealtime()<navigationPriorityUntil){stopRokidTtsForUserSpeech();navigationPriorityUntil=0;}if(invalidCue){navigationCueTicket++;navigationSpeechLane.clear();if(navigationDirectionalDelivery!=null)handler.removeCallbacks(navigationDirectionalDelivery);}
                             MainActivity.this.navigationTransportSummary = transportSummary;
-                            navigationLinkedMemo=linkedMemo;navigationRideHeading=rideHeading;navigationPresentationMode=presentationMode;if(cueSettings!=null)applyNavigationExperienceSettings(cueSettings);navigationEntryNotice=entryNotice;navigationSavedSummary=savedSummary;navigationGuidancePaused=guidanceHeld;navigationTrouble=trouble;navigationEtaNotice=etaChange;navigationJourneyData=guidanceJourney;navigationWalkData=walkData;navigationChangeMessage=changeMessage;navigationPowerLabel=powerLabel;navigationStopoverSummary=stopoverSummary;navigationGuidanceMode=routeMode;navigationGuidancePhase=guidancePhase;navigationRecoveryMessage=recoveryMessage;navigationGuidanceStatus=guidanceStatus;navigationRouteRevision=routeRevision;navigationManeuverKey=maneuverKey;navigationGuidanceUsable=guidanceUsable;navigationGuidanceFixTime=locationTime;
+                            navigationCalendarNotice=calendarNotice;navigationConnectionNotice=connectionNotice;navigationLinkedMemo=linkedMemo;navigationRideHeading=rideHeading;navigationPresentationMode=presentationMode;if(cueSettings!=null)applyNavigationExperienceSettings(cueSettings);navigationEntryNotice=entryNotice;navigationSavedSummary=savedSummary;navigationGuidancePaused=guidanceHeld;navigationTrouble=trouble;navigationEtaNotice=etaChange;navigationJourneyData=guidanceJourney;navigationWalkData=walkData;navigationChangeMessage=changeMessage;navigationPowerLabel=powerLabel;navigationStopoverSummary=stopoverSummary;navigationGuidanceMode=routeMode;navigationGuidancePhase=guidancePhase;navigationRecoveryMessage=recoveryMessage;navigationGuidanceStatus=guidanceStatus;navigationRouteRevision=routeRevision;navigationManeuverKey=maneuverKey;navigationGuidanceUsable=guidanceUsable;navigationGuidanceFixTime=locationTime;
                             if(navigationReceiveFailure) {
                                 navigationReceiveFailure=false;
                                 setStatus("ナビ情報の受信が復旧しました",Color.GREEN);
@@ -4627,7 +4672,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                             MainActivity.this.navigationHudSuppressed = navigationSuppressed;
                             if (navigationComplete) {
                                 if (completionId.isEmpty()) {
-                                    MainActivity.this.resetNavigationDisplay();
+                                    MainActivity.this.showNavigationCompletion("");
                                     return;
                                 }
                                 if (!completionId.equals(MainActivity.this.handledCompletionId))
@@ -4707,7 +4752,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 } catch (Exception e) {
                     Log.w(TAG, "pollPhoneTransit failed", e);
                     navigationPollDelayMs=2000;final boolean firstFailure=navigationLinkRecovery.fail();handler.post(()-> {
-                        if(firstFailure){clearNavigationPendingCues();/* Passive link changes must not dismiss a route choice. */}
+                        if(firstFailure){
+                            clearNavigationPendingCues();
+                            if (mapNavigationActive && !navigationHudSuppressed)
+                                setStatus("スマホとの接続が切れました。グラスへの案内更新を停止し、再接続を試みます。", Color.YELLOW);
+                        }
                         if(!startupNavigationBlocked && !navigationHudSuppressed) {
                             navigationReceiveFailure=true;
                             String failure=NavigationExperiencePolicy.trouble("LINK")+" 自動再試行中";navigationTrouble="LINK";navigationConversationPositionConfirmed=false;navigationCueTicket++;navigationInfoTicket++;if(android.os.SystemClock.elapsedRealtime()<navigationPriorityUntil)stopRokidTtsForUserSpeech();navigationPriorityUntil=0;
@@ -4725,6 +4774,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void resetNavigationDisplay() {
+        navigationFreshnessGeneration++;if(navigationFreshnessWatch!=null){handler.removeCallbacks(navigationFreshnessWatch);navigationFreshnessWatch=null;}navigationConnectionNotice="";navigationCalendarNotice="";
         clearNavigationPendingCues();
         navigationChangeConfirmation.clear();navigationClarificationUntil=0;navigationVoiceResumeUntil=0;navigationConversationPositionConfirmed=false;navigationFollowingText="";navigationTrouble="";navigationInfoTicket++;navigationStatusTicket++;navigationEntryNotice="";navigationSavedSummary="";navigationLinkedMemo="";navigationRideHeading="";navigationPresentationMode="";navigationCueTicket++;
         navigationRemainingDuration="";navigationRemainingDistance="";navigationSnapshotDestination="";navigationEtaNotice="";navigationEtaSpoken="";
@@ -4755,33 +4805,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         updateNavigationCommentLayout();
     }
 
-    private void showNavigationCompletion(final String id) {
-        resetNavigationDisplay();
+    private void showNavigationCompletion(String id) {
         handledCompletionId = id;
-        if(android.os.SystemClock.elapsedRealtime()<navigationPriorityUntil)stopRokidTtsForUserSpeech();navigationPriorityUntil=0;resetNavigationDisplay();
-        mapNavigationActive = false;
-        hudHoldUntil = Math.max(hudHoldUntil, System.currentTimeMillis() + 6000L);
-        lastValidMapNavigationSignalAt = 0;
-        laneDisplayGeneration++;
-        if (navigationLanes != null) { navigationLanes.setText(""); navigationLanes.setVisibility(View.GONE); }
-        if (navigationMap != null) { navigationMap.setRoute("[]"); navigationMap.setVisibility(View.GONE); }
-        if (navigationHud != null) {
-            navigationHud.setText("目的地に到着しました");
-            navigationHud.setVisibility(View.VISIBLE);
-        }
-        if (navigationPanel != null) navigationPanel.setVisibility(View.VISIBLE);
-        setGlanceHudVisible(true);
-        updateNavigationCommentLayout();
-        handler.postDelayed(new Runnable() {
-            @Override public void run() {
-                if (!id.equals(handledCompletionId) || mapNavigationActive) return;
-                if (navigationHud != null) { navigationHud.setText(""); navigationHud.setVisibility(View.GONE); }
-                if (navigationPanel != null) navigationPanel.setVisibility(View.GONE);
-                if (navigationMap != null) navigationMap.setRoute("[]");
-                updateNavigationCommentLayout();
-                Log.i(TAG, "navigation completion HUD retired");
-            }
-        }, 5000L);
+        finishNavigationSession();
+        setStatus("目的地に到着しました", Color.GREEN);
     }
 
     private void applyMapNavigationGuidance(boolean active, String instruction, String detail,
@@ -4857,6 +4884,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             finalArrival = this.mapNavigationArrival;
         }
 
+        boolean staleRoadFix=NavigationDistanceFreshness.road(navigationPresentationMode)&&NavigationDistanceFreshness.stale(now,locationTime,accuracy);
+        if(staleRoadFix){actionDistance="";followingDistance="";followingDuration="";remainingDistance="";}
         primary = limitText(primary, 80);
         if (secondary.equals(primary)) secondary = "";
         secondary = limitText(secondary, 80);
@@ -4871,6 +4900,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         activeRoad = limitText(activeRoad, 18);
         if (finalArrival.length() == 0) finalArrival = estimatedArrival;
         this.mapNavigationActive = true;
+        armNavigationFreshness(locationTime,accuracy);
         this.mapNavigationInstruction = primary;
         this.mapNavigationDetail = secondary;
         this.mapNavigationNextDistance = actionDistance;
@@ -4926,8 +4956,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             }
         }
         String destination = "";
-        String destinationName = routeDestination == null ? "" : routeDestination.trim();
-        navigationSnapshotDestination=destinationName;
+        String destinationName = NavigationCompactDisplay.destination(routeDestination);
+        navigationSnapshotDestination=routeDestination==null?"":routeDestination.trim();
         if (this.navigationDestinationLabel != null) {
             String title=destinationName.isEmpty()?"":"目的地 "+destinationName;if(!this.navigationDestinationLabel.getText().toString().equals(title))this.navigationDestinationLabel.setText(title);else navigationSmoothMetrics.count("drawSkipped");
             this.navigationDestinationLabel.setVisibility(destinationName.isEmpty() ? View.GONE : View.VISIBLE);
@@ -4945,15 +4975,19 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (destination.length() > 0) {
             display = "最終 " + destination + "\n" + display;
         }
-        if(navigationAdaptivePresentation&&navigationPresentationMode.equals("bicycling"))display="自転車 "+actionDistance+"\n"+NavigationConversation.concise(primary)+"\n目的地："+routeDestination+" "+remainingDuration;
+        if(navigationAdaptivePresentation&&navigationPresentationMode.equals("bicycling"))display=NavigationCompactDisplay.bicycle(guidanceLine,actionDistance,speed,speedUsable&&navigationGuidanceUsable&&now-locationTime<=30000L)+"\n残り "+remainingDuration+(remainingDistance.isEmpty()?"":" / "+remainingDistance)+(finalArrival.isEmpty()?"":" / "+finalArrival);
         String assistanceStatus=!navigationTrouble.isEmpty()?NavigationExperiencePolicy.trouble(navigationTrouble):!navigationRecoveryMessage.isEmpty()?navigationRecoveryMessage:!("transit".equals(navigationGuidanceMode)?NavigationSpeechPolicy.transitFix(now,locationTime,accuracy):NavigationTurnCue.fresh(now,locationTime,accuracy))?"位置未確認：曲がり角・降車の音声案内を保留":navigationGuidanceStatus;
         if(navigationJourneyData!=null&&!navigationJourneyData.optBoolean("positionConfirmed")&&navigationRecoveryMessage.isEmpty())assistanceStatus=navigationPresentationMode.equals("transit")?"位置未確認：降車の接近通知を保留":"現在地を確認中：移動案内を保留";
         if(assistanceStatus.isEmpty()&&navigationWalkData!=null&&!navigationWalkData.optString("status").isEmpty())assistanceStatus=navigationWalkData.optString("status");
         if(assistanceStatus.isEmpty())assistanceStatus=!navigationChangeMessage.isEmpty()?navigationChangeMessage:!navigationStopoverSummary.isEmpty()?navigationStopoverSummary:navigationPowerLabel.contains("省電力")?navigationPowerLabel:"";
+        if(staleRoadFix)assistanceStatus=NavigationDistanceFreshness.position(now,locationTime)+"・距離案内を保留";
         String action=NavigationJourneyCues.action(navigationJourneyData,navigationGuidancePhase,navigationPresentationMode);
+        if(!navigationRideHeading.isEmpty()&&navigationGuidancePhase.equals("TRANSIT_LEG"))action="";
         boolean compactMovement=navigationMovementLine!=null&&navigationMovementLine.bindAction(action);
         if(!navigationLinkedMemo.isEmpty())display+="\n"+navigationLinkedMemo;
-        if(!navigationRideHeading.isEmpty()&&navigationPresentationMode.equals("transit"))display=navigationRideHeading+"\n"+display;
+        if(!navigationRideHeading.isEmpty()&&navigationPresentationMode.equals("transit"))display=navigationGuidancePhase.equals("TRANSIT_LEG")?navigationRideHeading+(remainingDuration.isEmpty()?"":"\n目的地まで "+remainingDuration):navigationRideHeading+"\n"+display;
+        if(!navigationCalendarNotice.isEmpty())display+="\n"+navigationCalendarNotice;
+        if(!navigationConnectionNotice.isEmpty())display=navigationConnectionNotice+"\n"+display;
         if(!navigationSavedSummary.isEmpty())display+="\n"+limitText(navigationSavedSummary,65);
         if(!navigationEntryNotice.isEmpty())display=navigationEntryNotice+"\n"+display;
         if(!action.isEmpty()&&!compactMovement)display=action+"\n"+display;
@@ -4969,15 +5003,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             SpannableString styled = new SpannableString(display);
             int firstBreak = display.indexOf('\n');
             int secondBreak = firstBreak < 0 ? -1 : display.indexOf('\n', firstBreak + 1);
-            if (firstBreak > 0) {
-                styled.setSpan(new RelativeSizeSpan(display.startsWith("➜ ")||display.startsWith("⬅ ")||display.startsWith("分岐 ")?1.4f:display.startsWith("次にすること")||display.startsWith("指定した入口")?1.25f:navigationAdaptivePresentation&&(navigationPresentationMode.equals("bicycling")||navigationPresentationMode.equals("transit"))?1.3f:1.08f), 0, firstBreak,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            if (secondBreak > firstBreak && secondBreak + 1 < display.length()) {
-                styled.setSpan(new RelativeSizeSpan(0.94f), secondBreak + 1,
-                        display.length(),
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
+            // Use one font size throughout guidance so more route information fits.
             this.navigationHud.setText(styled);
             this.navigationHud.setVisibility(View.VISIBLE);
         }else if(this.navigationHud!=null){navigationSmoothMetrics.count("drawSkipped");if(this.navigationHud.getVisibility()!=View.VISIBLE)this.navigationHud.setVisibility(View.VISIBLE);}
@@ -5176,10 +5202,54 @@ public final class MainActivity extends Activity implements SensorEventListener 
         return dialog;
     }
     private volatile java.util.List<SavedNavigationPlace> savedNavigationPlaces = java.util.Collections.emptyList();
-    private void startGlassNavigationPlace(String destination,String name,String mode){if(destination==null||destination.trim().isEmpty()||destination.length()>200){setStatus("目的地を選んでください",Color.YELLOW);return;}if("transit".equals(mode)){showSharedTransitRouteChoices(destination,name);return;}final int ticket=beginNavigationReview();if(ticket<0)return;if(!mode.matches("walking|bicycling|driving")){navigationReviewFailure("移動手段を選び直してください");return;}String label="walking".equals(mode)?"徒歩":"bicycling".equals(mode)?"自転車":"車";navigationReviewConfirm("この目的地で開始しますか？",name+"\n移動手段："+label,"この目的地で開始",ticket,()->{navigationReviewCommitting=true;navigationReviewOpen=false;fetchGlassNavigationReview("navigation_start?destination="+android.net.Uri.encode(destination)+"&name="+android.net.Uri.encode(name)+"&mode="+mode+"&id="+java.util.UUID.randomUUID(),ticket,result->{startupNavigationBlocked=false;navigationReviewedStart();setStatus("選択した目的地で案内を開始しました",Color.GREEN);});});}
+    private void startGlassNavigationPlace(String destination, String name, String mode) {
+        if (destination == null || destination.trim().isEmpty() || destination.length() > 200) {
+            setStatus("目的地を選んでください", Color.YELLOW);
+            return;
+        }
+        if ("transit".equals(mode)) {
+            showSharedTransitRouteChoices(destination, name);
+            return;
+        }
+        final int ticket = beginNavigationReview();
+        if (ticket < 0) return;
+        if (!mode.matches("walking|bicycling|driving")) {
+            navigationReviewFailure("移動手段を選び直してください");
+            return;
+        }
+        String label = "walking".equals(mode) ? "徒歩" : "bicycling".equals(mode) ? "自転車" : "車";
+        navigationReviewConfirm("この目的地で開始しますか？", name + "\n移動手段：" + label,
+                "この目的地で開始", ticket, () -> commitGlassNavigationPlace(destination, name, mode, ticket));
+    }
+
+    private void commitGlassNavigationPlace(String destination, String name, String mode, int ticket) {
+        navigationReviewCommitting = true;
+        navigationReviewOpen = false;
+        fetchGlassNavigationReview("navigation_start?destination=" + android.net.Uri.encode(destination)
+                + "&name=" + android.net.Uri.encode(name) + "&mode=" + mode + "&id=" + java.util.UUID.randomUUID(),
+                ticket, result -> {
+                    startupNavigationBlocked = false;
+                    navigationReviewedStart();
+                    setStatus("選択した目的地で案内を開始しました", Color.GREEN);
+                });
+    }
     private void performGlassNavigationAction(String action){if(action.equals("board")){showGlassBoardingChoices();return;}sendGlassNavigationAction(action);}
     private void showGlassBoardingChoices(){final int ticket=beginNavigationReview();if(ticket<0)return;fetchGlassNavigationReview("navigation_action?action=boarding_choices",ticket,result->{JSONArray choices=result.optJSONArray("choices");if(choices==null||choices.length()==0){finishNavigationReview("乗車できる選択経路がありません。経路を確認してください");return;}String[] labels=new String[choices.length()];for(int i=0;i<labels.length;i++)labels[i]=choices.optJSONObject(i).optString("label");navigationReviewChoice("いま乗った電車・バス",labels,ticket,(d,i)->{int leg=choices.optJSONObject(i).optInt("index",-1);finishNavigationReview("");sendGlassNavigationAction("board&leg="+leg+"&trip="+android.net.Uri.encode(result.optString("trip")));});});}
-    private void sendGlassNavigationAction(String action){final int ticket=beginNavigationReview();if(ticket<0)return;fetchGlassNavigationReview("navigation_action?action="+action,ticket,result->{if(action.equals("confirm_arrival"))finishNavigationSession();if(action.equals("stop")){resetNavigationDisplay();navigationHudSuppressed=true;navigationResumePending=false;navigationLastSpokenAt=0;updateNavigationButtonLabel();showNavigationDestinationSelection();}if(action.equals("resume_guidance")){startupNavigationBlocked=false;navigationHudSuppressed=false;if(navigationReviewEnvironment==null)pollPhoneTransitAsync();}setStatus(result.optString("message","ナビ操作を受け付けました"),Color.CYAN);});}
+    private void sendGlassNavigationAction(String action) {
+        final int ticket = beginNavigationReview();
+        if (ticket < 0) return;
+        fetchGlassNavigationReview("navigation_action?action=" + action, ticket, result -> {
+            if ("confirm_arrival".equals(action) || "stop".equals(action)) {
+                finishNavigationSession();
+            }
+            if ("resume_guidance".equals(action)) {
+                startupNavigationBlocked = false;
+                navigationHudSuppressed = false;
+                if (navigationReviewEnvironment == null) pollPhoneTransitAsync();
+            }
+            setStatus(result.optString("message", "ナビ操作を受け付けました"), Color.CYAN);
+        });
+    }
     private void showSharedTransitRouteChoices(String destination,String name) {
         final int ticket=beginNavigationReview();if(ticket<0)return;
         navigationReviewChoice("乗車地点まで（駅・バス停）",new String[]{"徒歩","自転車"},ticket,(d,a)->
@@ -5263,12 +5333,28 @@ public final class MainActivity extends Activity implements SensorEventListener 
             }
         },"NavigationDisplayResume").start();
     }
-    private int navigationDetailLevel(){if(navigationAdaptivePresentation&&(navigationPresentationMode.equals("bicycling")||navigationPresentationMode.equals("transit")))return 0;return Math.max(0,Math.min(2,getSharedPreferences("navigation_display",MODE_PRIVATE).getInt("detail",1)));}
+    private int navigationDetailLevel(){if(getSharedPreferences("navigation_display",MODE_PRIVATE).getBoolean("text_priority",false))return 2;if(navigationAdaptivePresentation&&(navigationPresentationMode.equals("bicycling")||navigationPresentationMode.equals("transit")))return 0;return Math.max(0,Math.min(2,getSharedPreferences("navigation_display",MODE_PRIVATE).getInt("detail",1)));}
+    private void armNavigationFreshness(long sample,float accuracy){
+        if(navigationFreshnessWatch!=null)handler.removeCallbacks(navigationFreshnessWatch);long generation=++navigationFreshnessGeneration;
+        if(!NavigationDistanceFreshness.road(navigationPresentationMode)){navigationFreshnessWatch=null;return;}
+        navigationFreshnessWatch=()->{if(generation!=navigationFreshnessGeneration||!mapNavigationActive||navigationHudSuppressed||navigationGuidancePaused||!navigationRecoveryMessage.isEmpty())return;long now=System.currentTimeMillis();if(!NavigationDistanceFreshness.stale(now,sample,accuracy))return;navigationGuidanceUsable=false;navigationConversationPositionConfirmed=false;navigationRepeatText="";navigationVoiceResumeUntil=0;navigationCueTicket++;if(navigationHud!=null){navigationHud.setText(NavigationDistanceFreshness.waiting(now,sample));navigationHud.setVisibility(View.VISIBLE);}handler.postDelayed(navigationFreshnessWatch,1000L);};
+        handler.postDelayed(navigationFreshnessWatch,NavigationDistanceFreshness.stale(System.currentTimeMillis(),sample,accuracy)?0:NavigationDistanceFreshness.delay(System.currentTimeMillis(),sample));
+    }
+    private void showNextConnectionOnGlass(){if(!mapNavigationActive||!navigationGuidancePhase.matches("FIRST_MILE|BOARDING")){setStatus("乗車前の区間で利用してください。乗車中の経路は切り替えません",Color.YELLOW);return;}if(!navigationSavedSummary.isEmpty()){showMissedSavedNavigationOnGlass();return;}showGlassNavigationReview("recheck",navigationSnapshotDestination);}
+    private void showNavigationFeedbackOnGlass(){final int ticket=beginNavigationReview();if(ticket<0)return;fetchGlassNavigationReview("navigation_feedback?stage=list",ticket,state->{if(!state.optBoolean("available")){finishNavigationReview("案内終了後、直近24時間の移動について記録できます");return;}String session=state.optString("session");String[] reasons={"good","direction","distance","late","other"};navigationReviewChoice("直近の移動の振り返り",new String[]{"問題なく使えた","案内の方向・経路が違った","距離が表示されなかった","案内が遅かった","その他の使いにくさ"},ticket,(d,i)->fetchGlassNavigationReview("navigation_feedback?stage=save&session="+android.net.Uri.encode(session)+"&request="+java.util.UUID.randomUUID()+"&reason="+reasons[i],ticket,result->finishNavigationReview(result.optString("message","記録しました"))));});}
+    private void showUndoBoardOnGlass(){final int ticket=beginNavigationReview();if(ticket<0)return;fetchGlassNavigationReview("navigation_action?action=boarding_choices",ticket,state->{String trip=state.optString("trip");navigationReviewConfirm("乗車確認を取り消しますか？","直前5分以内の手動の乗車確認を取り消し、乗車前の区間へ戻します。","乗車前へ戻す",ticket,()->{finishNavigationReview("");sendGlassNavigationAction("undo_board&trip="+android.net.Uri.encode(trip));});});}
+    private void showNavigationFixedLayout(){NavigationChoiceDialog.show(this,"表示を固定",new String[]{"文字情報を多く（地図小）","地図を広く","全体地図"},0,(d,i)->{getSharedPreferences("navigation_display",MODE_PRIVATE).edit().putBoolean("text_priority",i==0).putInt("detail",i==0?2:1).apply();applyNavigationDisplaySize(i);});}
     private void showNavigationDetailMenu(){NavigationChoiceDialog.show(this,"ナビ案内の詳しさ",new String[]{"簡潔：次の操作を短く","標準：操作と目印","詳しく：取得済みの次の案内も読む"},navigationDetailLevel(),(d,i)->{getSharedPreferences("navigation_display",MODE_PRIVATE).edit().putInt("detail",i).apply();setStatus("ナビ案内の詳しさを保存しました",Color.CYAN);});}
-    private void finishNavigationSession(){
-        if(android.os.SystemClock.elapsedRealtime()<navigationPriorityUntil)stopRokidTtsForUserSpeech();navigationPriorityUntil=0;navigationCueTicket++;navigationInfoTicket++;
-        resetNavigationDisplay();navigationHudSuppressed=true;navigationLastSpokenAt=0;navigationRepeatClarifyUntil=0;navigationVoiceResumeUntil=0;
-        if(navigationPanel!=null)navigationPanel.setVisibility(View.GONE);if(navigationHud!=null){navigationHud.setText("");navigationHud.setVisibility(View.GONE);}updateNavigationCommentLayout();setStatus("到着を確認しました。通常の会話へ戻ります",Color.GREEN);
+    private void finishNavigationSession() {
+        navigationSessionGeneration++;
+        navigationResumePending = false;
+        navigationHudSuppressed = true;
+        if (android.os.SystemClock.elapsedRealtime() < navigationPriorityUntil) stopRokidTtsForUserSpeech();
+        navigationPriorityUntil = 0;
+        navigationLastSpokenAt = 0;
+        navigationRepeatClarifyUntil = 0;
+        resetNavigationDisplay();
+        updateNavigationButtonLabel();
     }
     private void showNavigationQuickDisplayMenu(){
         if(navigationReviewEnvironment==null)showControlsTemporarily();android.content.SharedPreferences display=getSharedPreferences("navigation_display",MODE_PRIVATE);
@@ -5276,18 +5362,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigationChoiceDialog=NavigationChoiceDialog.show(navigationReviewOwner(),"ナビ：画面モード",NavigationEntryPolicy.quickDisplayMenu(),selected,(d,i)->{if(i<3)applyNavigationDisplaySize(i);else if(i==3)showNavigationDisplayMenu();else sendGlassNavigationAction("stop");});
     }
     private void applyNavigationDisplaySize(int mode){if(mode<0||mode>2)return;getSharedPreferences("navigation_display",MODE_PRIVATE).edit().putBoolean("large_map",mode!=0).putBoolean("overview",mode==2).apply();if(navigationMap!=null)navigationMap.setOverview(mode==2);updateNavigationCommentLayout();if(navigationReviewEnvironment==null)showControlsTemporarily();}
-    private void showNavigationDisplayMenu(){long started=System.nanoTime();android.view.Choreographer.getInstance().postFrameCallback(frame->navigationSmoothMetrics.mark("actionFrame",started));final boolean navigating=mapNavigationActive&&!navigationHudSuppressed;NavigationChoiceDialog.show(navigationReviewOwner(),"ナビ",NavigationEntryPolicy.menu(navigating),0,(d,selected)->{if(navigating&&selected<3){applyNavigationDisplaySize(selected);return;}if(navigating&&(selected==3||selected==4)){performGlassNavigationAction(selected==3?"board":"alight");return;}int i=selected-(navigating?5:0);if(i==0)resumeNavigationHudFromGlass();else if(i==1)showNavigationDestinationSelection();else if(i==2)showCalendarNavigationDays();else if(i==3||i==4)showSavedNavigationPlans(false,i==3?"outbound":"return");else if(i==5)showNavigationAdvancedMenu();else if(i==6)navigationPocketRoute.show(this);else if(i==7)showNavigationCueSettings();else if(i==8)navigationSmoothMetrics.show(this);});}
+    private void showNavigationDisplayMenu(){long started=System.nanoTime();android.view.Choreographer.getInstance().postFrameCallback(frame->navigationSmoothMetrics.mark("actionFrame",started));final boolean navigating=mapNavigationActive&&!navigationHudSuppressed;NavigationChoiceDialog.show(navigationReviewOwner(),"ナビ",NavigationEntryPolicy.menu(navigating),0,(d,selected)->{if(navigating&&selected<3){applyNavigationDisplaySize(selected);return;}if(navigating&&(selected==3||selected==4)){performGlassNavigationAction(selected==3?"board":"alight");return;}int i=selected-(navigating?5:0);if(i==0)resumeNavigationHudFromGlass();else if(i==1)showNavigationDestinationSelection();else if(i==2)showCalendarNavigationDays();else if(i==3||i==4)showSavedNavigationPlans(false,i==3?"outbound":"return");else if(i==5)showNavigationAdvancedMenu();else if(i==6)navigationPocketRoute.show(this);else if(i==7)showNavigationCueSettings();else if(i==8)navigationSmoothMetrics.show(this);else if(i==9)showNavigationFeedbackOnGlass();else if(i==10)showNavigationFixedLayout();});}
     private void confirmCalendarLocation(JSONObject event,int ticket,Runnable next){if(CalendarLocationPolicy.explicit(event.optString("location")))next.run();else navigationReviewConfirm("予定の場所を確認",event.optString("label")+"\n同名施設などを取り違えないよう確認してください。検索は今から出発する条件です。","場所・経路を確認",ticket,next);}
     private void showCalendarNavigationDays(){final int ticket=beginNavigationReview();if(ticket<0)return;navigationReviewChoice("予定の日付",new String[]{"今日","明日"},ticket,(d,k)->loadCalendarNavigation(k,ticket));}
-    private void loadCalendarNavigation(int day,int ticket){fetchGlassNavigationReview("navigation_calendar?day="+day,ticket,response->{JSONArray items=response.optJSONArray("items");if(items==null||items.length()==0){navigationReviewChoice(response.optString("message","予定を確認できません"),new String[]{"日付を選び直す","閉じる"},ticket,(d,k)->{finishNavigationReview("");if(k==0)showCalendarNavigationDays();});return;}String[] labels=new String[items.length()];for(int i=0;i<labels.length;i++)labels[i]=items.optJSONObject(i).optString("label");navigationReviewChoice((day==0?"今日":"明日")+"の予定"+(response.optBoolean("truncated")?"（先頭60件）":""),labels,ticket,(d,k)->{JSONObject e=items.optJSONObject(k);if(!e.optBoolean("available")){navigationReviewChoice(e.optString("reason","場所を確認してください"),new String[]{"予定を選び直す","閉じる"},ticket,(x,y)->{if(y==0)loadCalendarNavigation(day,ticket);else finishNavigationReview("");});return;}long loaded=android.os.SystemClock.elapsedRealtime();String[] modes={"walking","bicycling","driving","transit"};navigationReviewChoice(e.optString("label")+"：移動手段",new String[]{"徒歩","自転車","車","公共交通"},ticket,(x,y)->{if(android.os.SystemClock.elapsedRealtime()-loaded>300000){navigationReviewFailure("予定の確認期限が切れました。選び直してください");return;}confirmCalendarLocation(e,ticket,()->{fetchGlassNavigationReview("navigation_calendar?stage=select&token="+android.net.Uri.encode(e.optString("token")),ticket,selected->{JSONObject event=selected.optJSONObject("item");if(!"selected".equals(selected.optString("status"))||event==null){navigationReviewFailure(selected.optString("message","予定を選び直してください"));return;}cancelGlassNavigationReview();startGlassNavigationPlace(event.optString("location"),event.optString("location"),modes[y]);});});});});});}
+    private void loadCalendarNavigation(int day,int ticket){fetchGlassNavigationReview("navigation_calendar?day="+day,ticket,response->{JSONArray items=response.optJSONArray("items");if(items==null||items.length()==0){navigationReviewChoice(response.optString("message","予定を確認できません"),new String[]{"日付を選び直す","閉じる"},ticket,(d,k)->{finishNavigationReview("");if(k==0)showCalendarNavigationDays();});return;}String[] labels=new String[items.length()];for(int i=0;i<labels.length;i++)labels[i]=items.optJSONObject(i).optString("label");navigationReviewChoice((day==0?"今日":"明日")+"の予定"+(response.optBoolean("truncated")?"（先頭60件）":""),labels,ticket,(d,k)->{JSONObject e=items.optJSONObject(k);if(!e.optBoolean("available")){navigationReviewChoice(e.optString("reason","場所を確認してください"),new String[]{"予定を選び直す","閉じる"},ticket,(x,y)->{if(y==0)loadCalendarNavigation(day,ticket);else finishNavigationReview("");});return;}long loaded=android.os.SystemClock.elapsedRealtime();String[] modes={"walking","bicycling","driving","transit"};navigationReviewChoice(e.optString("label")+"：移動手段",new String[]{"徒歩","自転車","車","公共交通"},ticket,(x,y)->{if(android.os.SystemClock.elapsedRealtime()-loaded>300000){navigationReviewFailure("予定の確認期限が切れました。選び直してください");return;}confirmCalendarLocation(e,ticket,()->{fetchGlassNavigationReview("navigation_calendar?stage=select&token="+android.net.Uri.encode(e.optString("token")),ticket,selected->{JSONObject event=selected.optJSONObject("item");if(!"selected".equals(selected.optString("status"))||event==null){navigationReviewFailure(selected.optString("message","予定を選び直してください"));return;}fetchGlassNavigationReview("navigation_calendar?stage=places&token="+android.net.Uri.encode(e.optString("token")),ticket,places->{JSONArray choices=places.optJSONArray("choices");if(choices==null||choices.length()==0){navigationReviewFailure(places.optString("message","施設候補がありません。地域・施設名を補ってください"));return;}String[] placeLabels=new String[choices.length()];for(int n=0;n<placeLabels.length;n++)placeLabels[n]=choices.optJSONObject(n).optString("name");navigationReviewChoice("施設・支店・住所を確認",placeLabels,ticket,(d2,k2)->{JSONObject place=choices.optJSONObject(k2);cancelGlassNavigationReview();startGlassNavigationPlace(place.optString("destination"),place.optString("name"),modes[y]);});});});});});});});}
     private void showNavigationAdvancedMenu() {
         navigationChoiceDialog = NavigationChoiceDialog.show(this, "ナビ", new String[]{"登録地点からMAPナビ", "操作モード（地図を小さく）", "大きい地図・現在地追従", "大きい地図・取得経路全体",
-                        this.navigationHudSuppressed ? "ナビ表示を再開" : "ナビ表示を停止", "乗車した（電車・バス）", "降車した（電車・バス）", getSharedPreferences("navigation_display",MODE_PRIVATE).getBoolean("assistance_voice",true)?"ナビ音声をオフ":"ナビ音声をオン", "次の案内をもう一度", "ナビを一時停止", "現在地から再開", "到着を確認して終了", "まだ到着していない", "案内が遅い・診断を記録", "目的地を変えず別の経路を確認", "案内の詳しさ", "よく使うルート・区間指定", "次の登録区間を確認", "登録区間で乗り遅れた", "保存した出口・駐輪場所", "次は？", "あと何駅？", "どこで降りる？"},
+                        this.navigationHudSuppressed ? "ナビ表示を再開" : "ナビ表示を停止", "乗車した（電車・バス）", "降車した（電車・バス）", getSharedPreferences("navigation_display",MODE_PRIVATE).getBoolean("assistance_voice",true)?"ナビ音声をオフ":"ナビ音声をオン", "次の案内をもう一度", "ナビを一時停止", "現在地から再開", "到着を確認して終了", "まだ到着していない", "案内が遅い・診断を記録", "目的地を変えず別の経路を確認", "案内の詳しさ", "よく使うルート・区間指定", "次の登録区間を確認", "登録区間で乗り遅れた", "保存した出口・駐輪場所", "次は？", "あと何駅？", "どこで降りる？", "次の便を確認", "移動の振り返り", "乗車確認を取り消す", "表示を固定"},
                         getSharedPreferences("navigation_display", MODE_PRIVATE).getBoolean("large_map", false)
                             ? (getSharedPreferences("navigation_display", MODE_PRIVATE).getBoolean("overview", false) ? 3 : 2) : 0,
                         new DialogInterface.OnClickListener() {
                             @Override public void onClick(DialogInterface dialog, int which) {
-                                if(which==18){showMissedSavedNavigationOnGlass();return;}if(which==19){showNavigationLandmarksOnGlass();return;}if(which>=20&&which<=22){askNavigationQuickQuestion(new String[]{"next","stops","alight"}[which-20]);return;}if(which==16){showSavedNavigationPlans(false);return;}if(which==17){showSavedNavigationPlans(true);return;}
+                                if(which==25){showUndoBoardOnGlass();return;}if(which==26){showNavigationFixedLayout();return;}if(which==23){showNextConnectionOnGlass();return;}if(which==24){showNavigationFeedbackOnGlass();return;}if(which==18){showMissedSavedNavigationOnGlass();return;}if(which==19){showNavigationLandmarksOnGlass();return;}if(which>=20&&which<=22){askNavigationQuickQuestion(new String[]{"next","stops","alight"}[which-20]);return;}if(which==16){showSavedNavigationPlans(false);return;}if(which==17){showSavedNavigationPlans(true);return;}
                                 if(which==14){showGlassNavigationReview("alternative",navigationSnapshotDestination);return;}if(which==15){showNavigationDetailMenu();return;}
                                 if (which>=9&&which<=13){performGlassNavigationAction(new String[]{"pause_guidance","resume_guidance","confirm_arrival","reject_arrival","mark_late"}[which-9]);return;}
 
@@ -5421,9 +5507,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             }
         }
         if(navigationMain&&!mapNavigationActive)this.navigationHud.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,10f);
-        else this.navigationHud.setTextSize(overviewLayout ? 10.0f : largeMap ? 13.5f : 11.0f);
+        else this.navigationHud.setTextSize(overviewLayout ? 10.0f : 11.0f);
         this.navigationHud.setGravity(android.view.Gravity.TOP);
-        int guidanceBudget=overviewLayout ? 4 : navigationMain ? 8 : 6;
+        int guidanceBudget=getSharedPreferences("navigation_display",MODE_PRIVATE).getBoolean("text_priority",false)?10:overviewLayout ? 4 : navigationMain ? 8 : 6;
         this.navigationHud.setMaxLines(navigationMovementLine==null?guidanceBudget:navigationMovementLine.remainingLines(guidanceBudget));
         if ("transit".equals(this.navigationMap.travelMode) && this.navigationLanes != null) {
             this.navigationLanes.setText(""); this.navigationLanes.setVisibility(View.GONE);
@@ -6045,6 +6131,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /* JADX INFO: Access modifiers changed from: private */
     public void sendCurrentText() {
+        if (spokenNavigationStart != null || spokenNavigationCandidates != null) {
+            boolean resumeVoice = voiceLoopMode;
+            String response = input.getText().toString().trim();
+            if (!response.isEmpty() && handleSpokenNavigation(response)) {
+                continueVoiceAfterSubmittedTurn(resumeVoice);
+                return;
+            }
+        }
         if(!submittingPhoneInput&&!TrackedWebRequest.validId(dispatchingTrackedWebId)&&BookmarkStore.phrase(input.getText().toString())){addMeetingBookmark(java.util.UUID.randomUUID().toString(),"ここ重要","");input.setText("");continueVoiceAfterSubmittedTurn(voiceLoopMode);return;}
 
         final String trackedRequestId=this.dispatchingTrackedWebId;
@@ -6136,7 +6230,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 ? extractNazokakeTopicForLearning(strTrim) : "";
         // Free-form questions use the normal full-context model path, including search.
         final String strTrim2 = getPreferences().getString(KEY_API_KEY, "").trim();
-        if (strTrim2.isEmpty()&&!localRestCommand) {
+        final boolean useMuse = getPreferences().getBoolean(MuseConversation.ENABLED, false)
+                && !localRestCommand && !hiddenNazokakeRequest && !memoryRequest
+                && !imageFollowup(strTrim) && !QueryPolicy.search(strTrim)
+                && !isCalendarWriteTurn(strTrim) && !CalendarConversationPolicy.statement(strTrim)
+                && !CalendarReadContext.listOnly(strTrim) && !ConversationIntentPolicy.personalState(strTrim)
+                && !MemoryRequestPolicy.concernsMemory(strTrim) && recentSearchRequest(strTrim).isEmpty();
+        if (useMuse && !MuseConversation.configured(getPreferences())) {
+            showMuseSettings();
+            continueVoiceAfterSubmittedTurn(voiceConversationAtStart);
+            return;
+        }
+        if (!useMuse && strTrim2.isEmpty()&&!localRestCommand) {
             setStatus("先にAPIキーを設定してください", -256);
             showApiKeyDialog();
             continueVoiceAfterSubmittedTurn(voiceConversationAtStart);
@@ -6240,102 +6345,107 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     if(!localRestCommand)requireTrackedImageReference(trackedRequestId);
                     conversationStage.set(ConversationProgressPolicy.ANSWER);
                     if(!localRestCommand)MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.ANSWER);
-                    try {
-                        generatedAnswer = MainActivity.this.createConversationAnswer(
-                                strTrim2, preparedPrompt, preferFullModel,localRestCommand&&fullBodyImage!=null?fullBodyImage.visualReplyAfterRender(strTrim,localRestReply,localVisualRevision):localRestReply);
+                    if (useMuse) {
+                        generatedAnswer = requestMuseConversation(resolvedConversationRequest + (useConversationContext ? "\n\n直近の会話（参照用）:\n" + buildRecentConversationContext() : ""));
                         ContentRestrictionPolicy.requireReply(generatedAnswer);
-                    } catch (GeminiNoCandidateException blockedByContext) {
-                        if (NormalRequestContextPolicy.safetyStop(blockedByContext.reason) || !useConversationContext
-                                || MainActivity.this.buildRecentConversationContext().length() <= 2) {
-                            throw blockedByContext;
+                    } else {
+                        try {
+                            generatedAnswer = MainActivity.this.createConversationAnswer(
+                                    strTrim2, preparedPrompt, preferFullModel,localRestCommand&&fullBodyImage!=null?fullBodyImage.visualReplyAfterRender(strTrim,localRestReply,localVisualRevision):localRestReply);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                        } catch (GeminiNoCandidateException blockedByContext) {
+                            if (NormalRequestContextPolicy.safetyStop(blockedByContext.reason) || !useConversationContext
+                                    || MainActivity.this.buildRecentConversationContext().length() <= 2) {
+                                throw blockedByContext;
+                            }
+                            Log.w(MainActivity.TAG, "Gemini returned no candidate; retrying with bounded recent context reason="
+                                    + blockedByContext.reason);
+                            generatedAnswer = MainActivity.this.requestGeminiWithRetry(
+                                    strTrim2,
+                                    MainActivity.this.buildGeminiPromptCompact(resolvedConversationRequest, false)+MainActivity.this.minimalConversationRetryContext(resolvedConversationRequest),
+                                    false);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
                         }
-                        Log.w(MainActivity.TAG, "Gemini returned no candidate; retrying with bounded recent context reason="
-                                + blockedByContext.reason);
-                        generatedAnswer = MainActivity.this.requestGeminiWithRetry(
-                                strTrim2,
-                                MainActivity.this.buildGeminiPromptCompact(resolvedConversationRequest, false)+MainActivity.this.minimalConversationRetryContext(resolvedConversationRequest),
-                                false);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                    }
-                    if (!hiddenNazokakeRequest
-                            && !MainActivity.this.promptMentionsNazokake(strTrim)
-                            && MainActivity.this.isGeneratedHiddenNazokakeAnswer(generatedAnswer)) {
-                        Log.w(MainActivity.TAG,
-                                "unexpected hidden nazokake in normal answer; regenerating once");
-                        String correctionPrompt = MainActivity.this.buildGeminiPromptCompact(
-                                strTrim, false)
-                                + "\n\n<feature_correction>直前の生成は話題が混線したため破棄する。"
-                                + "current_requestだけに通常回答し、謎かけ・決め台詞・過去のお題は出力しない。"
-                                + "</feature_correction>";
-                        generatedAnswer = MainActivity.this.requestGeminiWithRetry(
-                                strTrim2, correctionPrompt, preferFullModel);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                        if (MainActivity.this.isGeneratedHiddenNazokakeAnswer(generatedAnswer)) {
-                            generatedAnswer = "話題が混線した回答を破棄しました。"
-                                    + "同じ内容をもう一度送ってください。";
+                        if (!hiddenNazokakeRequest
+                                && !MainActivity.this.promptMentionsNazokake(strTrim)
+                                && MainActivity.this.isGeneratedHiddenNazokakeAnswer(generatedAnswer)) {
+                            Log.w(MainActivity.TAG,
+                                    "unexpected hidden nazokake in normal answer; regenerating once");
+                            String correctionPrompt = MainActivity.this.buildGeminiPromptCompact(
+                                    strTrim, false)
+                                    + "\n\n<feature_correction>直前の生成は話題が混線したため破棄する。"
+                                    + "current_requestだけに通常回答し、謎かけ・決め台詞・過去のお題は出力しない。"
+                                    + "</feature_correction>";
+                            generatedAnswer = MainActivity.this.requestGeminiWithRetry(
+                                    strTrim2, correctionPrompt, preferFullModel);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                            if (MainActivity.this.isGeneratedHiddenNazokakeAnswer(generatedAnswer)) {
+                                generatedAnswer = "話題が混線した回答を破棄しました。"
+                                        + "同じ内容をもう一度送ってください。";
+                            }
                         }
-                    }
-                    if (hiddenNazokakeRequest
-                            && !MainActivity.this.nazokakeAnswerMatchesTopic(
-                            generatedAnswer, nazokakeTopic)) {
-                        Log.w(MainActivity.TAG, "nazokake topic drift detected expected="
-                                + nazokakeTopic + "; retrying without training history");
-                        String strictPrompt = MainActivity.this.buildGeminiPromptCompact(
-                                strTrim, false)
-                                + "\n\n<topic_correction>直前の生成は破棄する。今回のお題は『"
-                                + nazokakeTopic
-                                + "』だけである。riddleの先頭を必ず『"
-                                + nazokakeTopic
-                                + "とかけまして』にし、過去のお題を絶対に使わない。</topic_correction>";
-                        generatedAnswer = MainActivity.this.requestGeminiWithRetry(
-                                strTrim2, strictPrompt, false);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                        if (!MainActivity.this.nazokakeAnswerMatchesTopic(
+                        if (hiddenNazokakeRequest
+                                && !MainActivity.this.nazokakeAnswerMatchesTopic(
                                 generatedAnswer, nazokakeTopic)) {
-                            throw new GeminiNoCandidateException(
-                                    "TOPIC_MISMATCH_EXPECTED_" + nazokakeTopic);
+                            Log.w(MainActivity.TAG, "nazokake topic drift detected expected="
+                                    + nazokakeTopic + "; retrying without training history");
+                            String strictPrompt = MainActivity.this.buildGeminiPromptCompact(
+                                    strTrim, false)
+                                    + "\n\n<topic_correction>直前の生成は破棄する。今回のお題は『"
+                                    + nazokakeTopic
+                                    + "』だけである。riddleの先頭を必ず『"
+                                    + nazokakeTopic
+                                    + "とかけまして』にし、過去のお題を絶対に使わない。</topic_correction>";
+                            generatedAnswer = MainActivity.this.requestGeminiWithRetry(
+                                    strTrim2, strictPrompt, false);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                            if (!MainActivity.this.nazokakeAnswerMatchesTopic(
+                                    generatedAnswer, nazokakeTopic)) {
+                                throw new GeminiNoCandidateException(
+                                        "TOPIC_MISMATCH_EXPECTED_" + nazokakeTopic);
+                            }
                         }
-                    }
-                    if (!hiddenNazokakeRequest && !memoryRequest && useConversationContext
-                            && ConversationCompletionPolicy.needsRepair(strTrim, generatedAnswer,
-                                    preparedPrompt.contains("<reference_context>"))) {
-                        Log.w(MainActivity.TAG,"conversation answer deferred the existing question; repair once");
-                        conversationStage.set(ConversationProgressPolicy.REPAIR);
-                        MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
-                        generatedAnswer=MainActivity.this.requestGeminiWithRetry(strTrim2,
-                                preparedPrompt+"\n直前の生成は回答せず確認を求めて止まったため不採用。元の質問に対する具体的な検討をこの回答で行い、再説明や検討の許可を求めない。",true);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                    }
-                    if (useConversationContext && !memoryRequest
-                            && !MainActivity.this.wantsExactRepeat(strTrim)
-                            && MainActivity.this.isDuplicateConversationAnswer(generatedAnswer)) {
-                        Log.w(MainActivity.TAG,
-                                "duplicate conversation answer detected; regenerating once");
-                        conversationStage.set(ConversationProgressPolicy.REPAIR);
-                        MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
-                        String correctionPrompt = preparedPrompt
-                                + "\n\n<anti_repeat_correction>"
-                                + "生成した回答が直前の回答と同一だった。直前の文面をコピーせず、"
-                                + "current_requestで起きた変化を反映して、会話を次の状態へ進めた"
-                                + "新しい回答を作る。"
-                                + "</anti_repeat_correction>";
-                        generatedAnswer = MainActivity.this.requestGeminiWithRetry(
-                                strTrim2, correctionPrompt, true);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                    }
-                    if(!hiddenNazokakeRequest&&!memoryRequest&&useConversationContext){
-                        String reference=MainActivity.this.buildRecentConversationContext();
-                        if(ConversationContextReview.shouldReview(strTrim,reference)){
-                            conversationStage.set(ConversationProgressPolicy.REVIEW);
-                            MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REVIEW);
-                            JSONObject review=MainActivity.this.reviewConversationContext(strTrim2,strTrim,reference,generatedAnswer);
-                            if(ConversationContextReview.repair(review,strTrim,reference,generatedAnswer)){
-                                conversationStage.set(ConversationProgressPolicy.REPAIR);
-                                MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
-                                generatedAnswer=MainActivity.this.requestGeminiWithRetry(strTrim2,ConversationContextReview.correction(preparedPrompt,review),true);
-                        ContentRestrictionPolicy.requireReply(generatedAnswer);
-                                JSONObject checked=MainActivity.this.reviewConversationContext(strTrim2,strTrim,reference,generatedAnswer);
-                                if(ConversationContextReview.repair(checked,strTrim,reference,generatedAnswer))throw new ConversationContextReview.Unresolved();
+                        if (!hiddenNazokakeRequest && !memoryRequest && useConversationContext
+                                && ConversationCompletionPolicy.needsRepair(strTrim, generatedAnswer,
+                                        preparedPrompt.contains("<reference_context>"))) {
+                            Log.w(MainActivity.TAG,"conversation answer deferred the existing question; repair once");
+                            conversationStage.set(ConversationProgressPolicy.REPAIR);
+                            MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
+                            generatedAnswer=MainActivity.this.requestGeminiWithRetry(strTrim2,
+                                    preparedPrompt+"\n直前の生成は回答せず確認を求めて止まったため不採用。元の質問に対する具体的な検討をこの回答で行い、再説明や検討の許可を求めない。",true);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                        }
+                        if (useConversationContext && !memoryRequest
+                                && !MainActivity.this.wantsExactRepeat(strTrim)
+                                && MainActivity.this.isDuplicateConversationAnswer(generatedAnswer)) {
+                            Log.w(MainActivity.TAG,
+                                    "duplicate conversation answer detected; regenerating once");
+                            conversationStage.set(ConversationProgressPolicy.REPAIR);
+                            MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
+                            String correctionPrompt = preparedPrompt
+                                    + "\n\n<anti_repeat_correction>"
+                                    + "生成した回答が直前の回答と同一だった。直前の文面をコピーせず、"
+                                    + "current_requestで起きた変化を反映して、会話を次の状態へ進めた"
+                                    + "新しい回答を作る。"
+                                    + "</anti_repeat_correction>";
+                            generatedAnswer = MainActivity.this.requestGeminiWithRetry(
+                                    strTrim2, correctionPrompt, true);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                        }
+                        if(!hiddenNazokakeRequest&&!memoryRequest&&useConversationContext){
+                            String reference=MainActivity.this.buildRecentConversationContext();
+                            if(ConversationContextReview.shouldReview(strTrim,reference)){
+                                conversationStage.set(ConversationProgressPolicy.REVIEW);
+                                MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REVIEW);
+                                JSONObject review=MainActivity.this.reviewConversationContext(strTrim2,strTrim,reference,generatedAnswer);
+                                if(ConversationContextReview.repair(review,strTrim,reference,generatedAnswer)){
+                                    conversationStage.set(ConversationProgressPolicy.REPAIR);
+                                    MainActivity.this.showConversationPhase(i, ConversationProgressPolicy.REPAIR);
+                                    generatedAnswer=MainActivity.this.requestGeminiWithRetry(strTrim2,ConversationContextReview.correction(preparedPrompt,review),true);
+                            ContentRestrictionPolicy.requireReply(generatedAnswer);
+                                    JSONObject checked=MainActivity.this.reviewConversationContext(strTrim2,strTrim,reference,generatedAnswer);
+                                    if(ConversationContextReview.repair(checked,strTrim,reference,generatedAnswer))throw new ConversationContextReview.Unresolved();
+                                }
                             }
                         }
                     }
@@ -6968,7 +7078,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void expireNavigationReview(int ticket,long started,String path){if(ticket==navigationReviewTicket&&navigationPreviewPending&&navigationPreviewStarted==started&&path.equals(navigationLastPreviewPath)){navigationReviewFailure("候補取得が時間切れになりました。接続を確認して選び直してください");}}
     private void fetchGlassNavigationReview(String path,int ticket,java.util.function.Consumer<JSONObject> receive){
       if(ticket!=navigationReviewTicket||isFinishing()||isDestroyed())return;
-      final boolean committing=path.contains("stage=commit")||path.startsWith("navigation_start?"),mutation=committing||path.contains("stage=cue_set")||(path.startsWith("navigation_action?")&&!path.startsWith("navigation_action?action=boarding_choices"));
+      final boolean committing=path.contains("stage=commit")||path.startsWith("navigation_start?"),mutation=committing||path.contains("stage=cue_set")||path.startsWith("navigation_feedback?stage=save")||path.startsWith("navigation_voice_info?action=save_parking")||(path.startsWith("navigation_action?")&&!path.startsWith("navigation_action?action=boarding_choices"));
       if(mutation){if(!navigationMutationInFlight.compareAndSet(false,true)){setStatus("操作は送信済みです。結果を確認してください。自動で再送しません",Color.YELLOW);return;}}
       else {if(navigationMutationInFlight.get()){setStatus("操作結果を確認中です。自動で再送しません",Color.YELLOW);return;}if(navigationPreviewPending&&path.equals(navigationLastPreviewPath)&&ticket==navigationLastPreviewTicket){navigationSmoothMetrics.count("searchDiscarded");return;}}
       navigationLastPreviewPath=path;navigationLastPreviewTicket=ticket;navigationPreviewPending=true;final long started=System.nanoTime();navigationPreviewStarted=started;setStatus(mutation?(committing?"選択した経路で開始中…":"操作・設定を反映中…"):"ナビ候補を確認中…",Color.CYAN);android.view.Choreographer.getInstance().postFrameCallback(frame->navigationSmoothMetrics.mark("actionFrame",started));
@@ -7022,31 +7132,339 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigationChangeConfirmation.arm(action,target,navigationRouteIdentity,navigationRouteRevision,System.currentTimeMillis());
         showLocalAssistantReply(intent.equals("route")?"スマホで現在の経路を確認しますか？":(intent.equals("stopover")?"立ち寄り先の":"変更先の")+target+"をメガネで確認しますか？ はい、か、キャンセルで答えてください。候補と経路を確認するまで案内先は変わりません。",MASCOT_EXPR_LISTENING,"ナビの確認");return true;
     }
+    private Runnable spokenNavigationStart;
+    private String spokenNavigationQuery = "", spokenNavigationDestination = "", spokenNavigationName = "";
+    private int spokenNavigationMode;
+    private boolean spokenNavigationEstimate;
+    private long spokenNavigationArriveBy;
+    private long spokenEstimateUntil;
+    private String spokenEstimateDestination = "", spokenEstimateName = "";
+    private int spokenEstimateMode;
+    private String[] spokenNavigationCandidates;
+    private java.util.function.IntConsumer spokenNavigationSelect;
+    private long spokenNavigationUntil;
+    private int spokenNavigationTicket;
+    private int spokenNavigationGeneration;
+
+    private void replyToSpokenNavigation(String message) {
+        if (navigationReviewEnvironment == null) showLocalAssistantReply(message, MASCOT_EXPR_LISTENING, "ナビ");
+        else setStatus(message, Color.CYAN);
+    }
+
+    private void confirmSpokenNavigation(String destination, String name, int mode, int ticket) {
+        if (destination.isEmpty() || destination.length() > 200 || name.isEmpty() || name.length() > 200) {
+            navigationReviewFailure("目的地を確認できません。地名をもう一度教えてください");
+            return;
+        }
+        if (spokenNavigationEstimate) {
+            estimateSpokenNavigation(destination, name, mode, ticket);
+            return;
+        }
+        armSpokenNavigation(ticket);
+        spokenNavigationDestination = destination;
+        spokenNavigationName = name;
+        spokenNavigationMode = mode;
+        spokenNavigationStart = () -> {
+            String travel = SpokenNavigationRequest.MODES[mode];
+            if ("transit".equals(travel)) showSharedTransitRouteChoices(destination, name);
+            else commitGlassNavigationPlace(destination, name, travel, ticket);
+        };
+        String summary = name + "まで、" + SpokenNavigationRequest.LABELS[mode]
+                + (mode == 3 ? "で経路候補を確認しますか？" : "で案内を開始しますか？");
+        if (navigationCommitDialog != null) navigationCommitDialog.dismiss();
+        navigationReviewConfirm("音声ナビの確認", summary, mode == 3 ? "候補を確認" : "開始", ticket,
+                this::acceptSpokenNavigation);
+        replyToSpokenNavigation(summary + "「はい」か「キャンセル」と答えるか、ツルで選んでください。");
+    }
+
+    private void acceptSpokenNavigation() {
+        Runnable start = spokenNavigationStart;
+        if (start == null || !spokenNavigationCurrent()) {
+            navigationReviewFailure("確認の期限が切れたか、案内の状態が変わりました。行き先をもう一度教えてください");
+            return;
+        }
+        spokenNavigationStart = null;
+        if (navigationCommitDialog != null) {
+            navigationCommitDialog.dismiss();
+            navigationCommitDialog = null;
+        }
+        start.run();
+    }
+
+    private void armSpokenNavigation(int ticket) {
+        spokenNavigationTicket = ticket;
+        spokenNavigationGeneration = navigationSessionGeneration;
+        spokenNavigationUntil = android.os.SystemClock.elapsedRealtime() + 60000L;
+    }
+
+    private boolean spokenNavigationCurrent() {
+        return spokenNavigationTicket == navigationReviewTicket
+                && spokenNavigationGeneration == navigationSessionGeneration
+                && android.os.SystemClock.elapsedRealtime() <= spokenNavigationUntil;
+    }
+
+    private void resolveSpokenNavigation(String query, int mode, int ticket) {
+        spokenNavigationQuery = query;
+        String kind = "自宅".equals(query) ? "home" : "勤務先".equals(query) ? "work" : "";
+        if (!kind.isEmpty()) {
+            fetchGlassNavigationReview("navigation_places", ticket, packet -> {
+                for (SavedNavigationPlace place : SavedNavigationPlace.parse(packet)) {
+                    if (kind.equals(place.kind)) {
+                        confirmSpokenNavigation(place.query, query, mode, ticket);
+                        return;
+                    }
+                }
+                navigationReviewFailure(query + "をスマホのロキで登録してください");
+            });
+            return;
+        }
+        fetchGlassNavigationReview("navigation_voice_places?query=" + android.net.Uri.encode(query), ticket, packet -> {
+            JSONArray places = packet.optJSONArray("choices");
+            if (places == null || places.length() == 0) {
+                navigationReviewFailure("目的地が見つかりません。地域や施設名を添えてください");
+                return;
+            }
+            if (places.length() == 1) {
+                JSONObject place = places.optJSONObject(0);
+                confirmSpokenNavigation(place.optString("destination"), place.optString("name"), mode, ticket);
+                return;
+            }
+            String[] labels = new String[places.length()];
+            for (int i = 0; i < labels.length; i++) labels[i] = places.optJSONObject(i).optString("name");
+            armSpokenNavigation(ticket);
+            spokenNavigationCandidates = labels;
+            spokenNavigationMode = mode;
+            spokenNavigationSelect = index -> {
+                spokenNavigationCandidates = null;
+                spokenNavigationSelect = null;
+                JSONObject place = places.optJSONObject(index);
+                confirmSpokenNavigation(place.optString("destination"), labels[index], mode, ticket);
+            };
+            navigationReviewChoice("音声で指定した目的地", labels, ticket, (dialog, index) -> spokenNavigationSelect.accept(index));
+            StringBuilder prompt = new StringBuilder("候補を番号か施設名で選んでください。");
+            for (int i = 0; i < labels.length; i++) prompt.append(i + 1).append("番、").append(labels[i]).append("。");
+            replyToSpokenNavigation(prompt.toString());
+        });
+    }
+
+    private void estimateSpokenNavigation(String destination, String name, int mode, int ticket) {
+        String path = "navigation_voice_info?action=estimate&mode=" + SpokenNavigationRequest.MODES[mode]
+                + "&destination=" + android.net.Uri.encode(destination) + "&arriveBy=" + spokenNavigationArriveBy;
+        fetchGlassNavigationReview(path, ticket, result -> {
+            cancelGlassNavigationReview();
+            if (result.optBoolean("estimated")) {
+                spokenEstimateDestination = destination;
+                spokenEstimateName = name;
+                spokenEstimateMode = mode;
+                spokenEstimateUntil = android.os.SystemClock.elapsedRealtime() + 60000L;
+            }
+            replyToSpokenNavigation(name + "まで、" + SpokenNavigationRequest.LABELS[mode] + "。"
+                    + result.optString("message", "所要時間を確認できません。"));
+        });
+    }
+
+    private boolean handleSpokenNavigationInfo(String text, String answer) {
+        if (ConversationEntryPolicy.discussion(text)) return false;
+        if (answer.matches("(?:じゃあ|では|それなら)?案内して")) {
+            if (android.os.SystemClock.elapsedRealtime() > spokenEstimateUntil || spokenEstimateDestination.isEmpty()) return false;
+            clearSubmittedInput();
+            spokenEstimateUntil = 0;
+            int ticket = beginNavigationReview();
+            spokenNavigationEstimate = false;
+            if (ticket >= 0) confirmSpokenNavigation(spokenEstimateDestination, spokenEstimateName, spokenEstimateMode, ticket);
+            return true;
+        }
+        spokenEstimateUntil = 0;
+        if (answer.matches("ここを覚えて|(?:駐車|駐輪)(?:した)?場所を覚えて|自転車を置いた場所を覚えて")) {
+            clearSubmittedInput();
+            int ticket = beginNavigationReview();
+            if (ticket >= 0) fetchGlassNavigationReview("navigation_voice_info?action=save_parking", ticket,
+                    result -> replyToSpokenNavigation(result.optString("message")));
+            return true;
+        }
+        if (answer.matches("(?:自転車|車)を置いた場所(?:へ|に)戻る|(?:駐車|駐輪)(?:した)?場所(?:へ|に)(?:戻る|案内して)")) {
+            clearSubmittedInput();
+            int ticket = beginNavigationReview();
+            spokenNavigationEstimate = false;
+            if (ticket >= 0) fetchGlassNavigationReview("navigation_voice_info?action=load_parking", ticket, result -> {
+                String point = result.optString("destination");
+                if (point.isEmpty()) navigationReviewFailure("24時間以内に保存した駐車・駐輪場所がありません");
+                else confirmSpokenNavigation(point, "駐車・駐輪した場所", 0, ticket);
+            });
+            return true;
+        }
+        if (answer.matches("(?:今の|この)道(?:で大丈夫|で合ってる|で合っていますか)[？?]?")) {
+            clearSubmittedInput();
+            if (!mapNavigationActive) replyToSpokenNavigation("案内中の経路がありません。");
+            else if (!navigationConversationPositionConfirmed || !navigationGuidanceUsable || navigationReceiveFailure)
+                replyToSpokenNavigation("現在地と経路を照合中です。自転車の場合は安全に止まれる場所で案内を確認してください。");
+            else replyToSpokenNavigation("現在地を案内中の経路と照合できています。" + NavigationConversation.concise(navigationRepeatText));
+            return true;
+        }
+        if (answer.matches("この(?:電車|列車|バス)で.{1,60}(?:に|へ|まで)(?:行ける|行けますか)[？?]?")) {
+            clearSubmittedInput();
+            JSONArray planned = navigationJourneyData == null ? null : navigationJourneyData.optJSONArray("transitStops");
+            JSONObject next = planned == null ? null : planned.optJSONObject(0);
+            if (next == null && navigationJourneyData != null) next = navigationJourneyData.optJSONObject("currentLeg");
+            if (next == null || !"TRANSIT".equals(next.optString("travelMode")) || !mapNavigationActive)
+                replyToSpokenNavigation("選択中の便を確認できません。表示されている路線、列車種別、行き先を確認してください。");
+            else {
+                JSONObject details = next.optJSONObject("transitDetails");
+                String headsign = details == null ? "" : details.optString("headsign");
+                replyToSpokenNavigation("案内上は" + next.optString("lineName") + (headsign.isEmpty() ? "" : "、" + headsign)
+                        + "。降車予定は" + next.optString("arrivalStop") + "です。目の前の便は識別できません。駅の表示で種別と停車駅を確認してください。");
+            }
+            return true;
+        }
+        if (answer.matches("高速(?:道路)?(?:なしで|を避けて|を使わない道にして)")) {
+            clearSubmittedInput();
+            if (mapNavigationActive && "driving".equals(navigationGuidanceMode))
+                showGlassNavigationReview("avoid_highways", navigationSnapshotDestination);
+            else replyToSpokenNavigation("車で案内しているときに、高速道路を避ける経路を確認できます。");
+            return true;
+        }
+        if (answer.matches("坂(?:が|の)少ない道(?:で|にして|を探して)")) {
+            clearSubmittedInput();
+            replyToSpokenNavigation("今の経路データでは坂の多さを比較できません。");
+            return true;
+        }
+        String normalized = java.text.Normalizer.normalize(answer, java.text.Normalizer.Form.NFKC);
+        java.util.regex.Matcher deadline = java.util.regex.Pattern.compile("^(?:(今日|明日)の?)?(\\d{1,2})時(?:(半|\\d{1,2}分))?までに(.{1,100}?)(?:に|へ)着きたい$").matcher(normalized);
+        long arriveBy = 0;
+        String query = normalized.replaceFirst("[？?]+$", "");
+        if (deadline.matches()) {
+            int hour = Integer.parseInt(deadline.group(2));
+            String minutes = deadline.group(3);
+            int minute = minutes == null ? 0 : minutes.equals("半") ? 30 : Integer.parseInt(minutes.replace("分", ""));
+            if (hour > 23 || minute > 59) return false;
+            java.time.ZonedDateTime target = java.time.ZonedDateTime.now().withHour(hour).withMinute(minute).withSecond(0).withNano(0);
+            if ("明日".equals(deadline.group(1))) target = target.plusDays(1);
+            arriveBy = target.toInstant().toEpochMilli();
+            query = deadline.group(4) + "へ案内して";
+        } else {
+            if (!query.matches(".{1,100}?(?:まで|へ)(?:あと)?(?:何分|何時間|どれくらい)(?:かかる|かかりますか)?")) return false;
+            query = query.replaceFirst("(?:あと)?(?:何分|何時間|どれくらい)(?:かかる|かかりますか)?$", "案内して");
+        }
+        SpokenNavigationRequest request = SpokenNavigationRequest.parse(query);
+        if (request == null) return false;
+        clearSubmittedInput();
+        int ticket = beginNavigationReview();
+        if (ticket < 0) return true;
+        spokenNavigationEstimate = true;
+        spokenNavigationArriveBy = arriveBy;
+        if (request.mode >= 0) resolveSpokenNavigation(request.destination, request.mode, ticket);
+        else navigationReviewChoice(request.destination + "への移動手段", SpokenNavigationRequest.LABELS, ticket,
+                (dialog, mode) -> resolveSpokenNavigation(request.destination, mode, ticket));
+        return true;
+    }
+
+    private boolean handleSpokenNavigation(String text) {
+        String answer = SpokenNavigationRequest.answer(text);
+        Runnable start = spokenNavigationStart;
+        boolean current = spokenNavigationCurrent();
+        boolean pending = start != null || spokenNavigationCandidates != null;
+        boolean cancel = answer.matches("(?:ナビ(?:の準備)?を)?(?:キャンセル|きゃんせる|取り消し|取消|やめ|止め)(?:して|て|する)?(?:ください|お願いします)?|いいえ|やっぱりやめる");
+        if (pending && (!current || cancel)) {
+            clearSubmittedInput();
+            if (spokenNavigationTicket == navigationReviewTicket) cancelGlassNavigationReview();
+            else {
+                spokenNavigationStart = null;
+                spokenNavigationCandidates = null;
+                spokenNavigationSelect = null;
+            }
+            replyToSpokenNavigation(cancel ? "ナビの準備を取り消しました。"
+                    : "確認の期限が切れたか、案内の状態が変わりました。行き先をもう一度教えてください。");
+            return true;
+        }
+        if (current && spokenNavigationCandidates != null) {
+            int index = SpokenNavigationRequest.candidate(answer, spokenNavigationCandidates);
+            if (index >= 0) {
+                clearSubmittedInput();
+                if (navigationChoiceDialog != null) navigationChoiceDialog.dismiss();
+                spokenNavigationSelect.accept(index);
+                return true;
+            }
+            if (answer.matches("はい|はいお願いします|はい、お願いします")) {
+                clearSubmittedInput();
+                replyToSpokenNavigation("候補の番号か施設名を教えてください。");
+                return true;
+            }
+        }
+        if (current && (start != null || spokenNavigationCandidates != null)) {
+            int mode = SpokenNavigationRequest.correctionMode(answer);
+            if (mode >= 0) {
+                clearSubmittedInput();
+                if (start != null) confirmSpokenNavigation(spokenNavigationDestination, spokenNavigationName, mode, spokenNavigationTicket);
+                else {
+                    String query = spokenNavigationQuery;
+                    int ticket = beginNavigationReview();
+                    if (ticket >= 0) resolveSpokenNavigation(query, mode, ticket);
+                }
+                return true;
+            }
+            java.util.regex.Matcher correction = java.util.regex.Pattern.compile("^(.{1,45}?)(?:に変えて|へ変えて|に絞って|のほう|の方)$").matcher(answer);
+            if (correction.matches() && !ConversationEntryPolicy.discussion(text)) {
+                String detail = correction.group(1).replaceFirst("^.+(?:じゃなくて|ではなく)", "");
+                boolean qualifier = detail.matches(".*(?:口|入口|玄関|駐輪場|駐車場|駅前|の近く)$")
+                        || answer.matches(".*(?:に絞って|のほう|の方)$");
+                String query = qualifier ? spokenNavigationQuery + " " + detail : detail;
+                if (query.length() <= 100) {
+                    clearSubmittedInput();
+                    int savedMode = spokenNavigationMode;
+                    int ticket = beginNavigationReview();
+                    if (ticket >= 0) resolveSpokenNavigation(query, savedMode, ticket);
+                    return true;
+                }
+            }
+        }
+        if (pending) {
+            clearSubmittedInput();
+            if (start != null && answer.matches("はい|ハイ|はいお願いします|はい、お願いします")) {
+                acceptSpokenNavigation();
+            } else {
+                replyToSpokenNavigation(start != null ? "確認の返答を聞き取れませんでした。「はい」か「やめて」と答えてください。"
+                        : "候補の番号か施設名を教えてください。取り消すときは「やめて」と答えてください。");
+            }
+            return true;
+        }
+        if (answer.matches("ナビ(?:ゲーション)?(?:を)?(?:終了|停止)(?:して(?:ください)?)?")) {
+            clearSubmittedInput();
+            sendGlassNavigationAction("stop");
+            return true;
+        }
+        if (handleSpokenNavigationInfo(text, answer)) return true;
+        SpokenNavigationRequest request = SpokenNavigationRequest.parse(text);
+        if (request == null) return false;
+        clearSubmittedInput();
+        navigationChangeConfirmation.clear();
+        spokenNavigationEstimate = false;
+        final int ticket = beginNavigationReview();
+        if (ticket < 0) return true;
+        if (request.mode >= 0) resolveSpokenNavigation(request.destination, request.mode, ticket);
+        else navigationReviewChoice(request.destination + "への移動手段", SpokenNavigationRequest.LABELS, ticket,
+                (dialog, mode) -> resolveSpokenNavigation(request.destination, mode, ticket));
+        return true;
+    }
+
     private boolean handleNavigationVoiceCommand(String text) {
+        if (handleSpokenNavigation(text)) return true;
         String shortcut=NavigationModePresentation.voice(text,mapNavigationActive);if(!shortcut.isEmpty()){clearSubmittedInput();navigationChangeConfirmation.clear();if(navigationReviewOpen)cancelGlassNavigationReview();if(shortcut.equals("timing"))showNavigationCueSettings();else showSavedNavigationPlans(false,shortcut);return true;}
-        String commute=NavigationCommuteVoice.intent(text,mapNavigationActive);if(!commute.isEmpty()){navigationChangeConfirmation.clear();navigationClarificationUntil=0;if(navigationReviewOpen)cancelGlassNavigationReview();clearSubmittedInput();if(commute.equals("missed"))showMissedSavedNavigationOnGlass();else askNavigationQuickQuestion(commute);return true;}
+        String commute=NavigationCommuteVoice.intent(text,mapNavigationActive);if(!commute.isEmpty()){navigationChangeConfirmation.clear();navigationClarificationUntil=0;if(navigationReviewOpen)cancelGlassNavigationReview();clearSubmittedInput();if(commute.equals("missed"))showNextConnectionOnGlass();else askNavigationQuickQuestion(commute);return true;}
         if(handleNavigationConversation(text))return true;
         if (ConversationEntryPolicy.discussion(text)) return false;
         String value = text == null ? "" : text.trim();
-        if (!value.matches("(?s).*(ナビ|マップ|有料道路|高速道路).*(開いて|開始|案内して|停止|終了|再開|避け|使わない|変更).*")
-                && !value.matches("(?s).*(まで|へ)(ナビして|案内して)[。！!]*")) return false;
-        final String action = containsAny(value, "停止", "終了") ? "stop"
-                : value.contains("再開") ? "resume"
-                : containsAny(value, "有料道路", "高速道路") && containsAny(value, "避け", "使わない") ? "avoid_tolls" : "open";
-        String target = "";
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)(?:まで|へ)(?:の)?(?:ナビ|案内)").matcher(value);
-        if (m.find()) target = m.group(1).replaceFirst("^(徒歩|自転車|車|電車)で", "").trim();
-        final String destination = target;
-        final String mode = value.contains("自転車") ? "bicycling" : value.contains("徒歩") ? "walking"
-                : value.contains("電車") ? "transit" : value.contains("車で") ? "driving" : "";
+        final String action;
+        if (value.matches("(?:マップ|地図)(?:を)?開いて[。！!]*")) action = "open";
+        else if (value.matches("ナビ(?:ゲーション)?(?:を)?再開(?:して)?[。！!]*")) action = "resume";
+        else if (value.matches("(?:有料道路|高速道路)(?:を)?(?:避けて|使わないで)[。！!]*")) action = "avoid_tolls";
+        else return false;
         clearSubmittedInput();
         setStatus("ナビ操作をスマホへ送信中", Color.LTGRAY);
         new Thread(new Runnable() {
             @Override public void run() {
                 String message;
                 try {
-                    String path = "navigation_action?action=" + action + "&mode=" + mode;
-                    if (destination.length() > 0) path += "&destination=" + URLEncoder.encode(destination, "UTF-8");
+                    String path = "navigation_action?action=" + action;
                     JSONObject result = new JSONObject(fetchPhoneEndpointJson(path));
                     message = result.optString("message", "スマホで確認してください。");
                 } catch (Exception e) { message = "ナビ操作を送れませんでした。スマホとの接続を確認してください。"; }
@@ -21133,4 +21551,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             return "Gemini API " + i + " (" + str + "): " + str2;
         }
     }
+    private String keepPerformanceLabel() {
+        String last = getSharedPreferences("keep_session_diagnostics", 0)
+                .getString("latestPerformance", "");
+        return last.isEmpty() ? "" : "\n" + last;
+    }
+
 }

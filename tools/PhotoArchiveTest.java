@@ -50,10 +50,11 @@ public final class PhotoArchiveTest {
    }finally{for(File f:deletionRoot.listFiles())f.delete();deletionRoot.delete();}
    PhotoArchive a=new PhotoArchive(dir,12,0);File first=a.save(jpeg,now-300000),second=a.save(jpeg,now-200000);a.save(jpeg,now-100000);
    File unrelated=new File(dir,"user.jpg");Files.write(unrelated.toPath(),jpeg);
-   a.save(jpeg,now-50000);check(!first.exists()&&second.exists(),"oldest first");check(unrelated.exists(),"unrelated preserved");
-   check(a.protect(now)==2,"last two minutes only");check(second.exists(),"older photo not protected");
-   a=new PhotoArchive(dir,12,0);a.save(jpeg,now+5000);check(!second.exists(),"unprotected older evicted");check(a.stats()[2]==3,"future protection survives restart");
-   boolean full=false;try{a.save(jpeg,now+70000);}catch(IOException e){full=true;}check(full&&a.stats()[0]==3,"all protected never evicted");
+   boolean full=false;try{a.save(jpeg,now-50000);}catch(IOException e){full=true;}
+   check(full&&first.exists()&&second.exists()&&a.stats()[0]==3,"full archive stops without deleting unprotected photos");
+   check(unrelated.exists(),"unrelated preserved");check(a.protect(now)==1,"recent photo protection unchanged");
+   a=new PhotoArchive(dir,12,0);full=false;try{a.save(jpeg,now+5000);}catch(IOException e){full=true;}
+   check(full&&first.exists()&&second.exists()&&a.stats()[0]==3,"restart cannot bypass full archive or evict originals");
    check(PhotoRecorderCommands.action("今の場面を残して。")==1,"keep command");check(PhotoRecorderCommands.action("連続撮影を開始してください")==2,"start command");check(PhotoRecorderCommands.action("ドラレコを止めて")==3,"stop command");
    for(String s:new String[]{"場面を保存する方法は？","今の場面を残さないで","彼が今の場面を残してと言った","思い出を保存して"})check(PhotoRecorderCommands.action(s)==0,"not a command: "+s);
    File blocked=new File(dir.getPath()){@Override public File[] listFiles(java.io.FileFilter filter){return null;}};
@@ -64,9 +65,9 @@ public final class PhotoArchiveTest {
     PhotoArchive blockedArchive=new PhotoArchive(noSpace,100,1);boolean low=false;try{blockedArchive.preflightCapture();}catch(IOException e){low=true;}
     check(low && emptyDir.listFiles().length==0,"low-space capture rejected before camera without allocating storage");
     File synthetic=new File(emptyDir,"1700000000000-00000000-0000-0000-0000-000000000001.jpg");Files.write(synthetic.toPath(),jpeg);
-    blockedArchive.preflightCapture();check(synthetic.exists(),"preflight preserves existing eviction behavior without deleting originals");synthetic.delete();
+    low=false;try{blockedArchive.preflightCapture();}catch(IOException e){low=true;}check(low&&synthetic.exists(),"low-space preflight with existing originals stops without deletion");synthetic.delete();
    }finally{emptyDir.delete();}
-   System.out.println("PASS current photo inventory, temporary/sidecar exclusion, deletion and dedup, protective eviction and voice exclusions");
+   System.out.println("PASS current photo inventory, temporary/sidecar exclusion, deletion and dedup, safe stop without eviction and voice exclusions");
   }finally{for(File f:dir.listFiles())f.delete();dir.delete();}
  }
 }

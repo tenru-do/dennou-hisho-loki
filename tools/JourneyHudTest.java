@@ -8,7 +8,7 @@ public class JourneyHudTest {
                 .put("lineName","テスト線").put("arrivalStop","B駅").put("arrivalTime","2026-09-27T01:00:00Z");
         JSONObject j=new JSONObject().put("version",1).put("id","a").put("finalDestination","目的地")
                 .put("positionConfirmed",true).put("wholeRoute",whole).put("currentLeg",leg);
-        JSONObject input=new JSONObject().put("journey",j).put("instruction","右折")
+        JSONObject input=new JSONObject().put("roadMetricsJourneyId","a").put("journey",j).put("instruction","右折")
                 .put("afterNextInstruction","左折").put("nextDistance","100m");
         JSONObject normal=JourneyHud.apply(input,false), overview=JourneyHud.apply(input,true);
         check(normal.getJSONArray("route").length()==2,"current geometry");
@@ -28,7 +28,7 @@ public class JourneyHudTest {
         leg.put("travelMode","WALK").put("kind","WALK");
         JSONObject fallback=JourneyHud.apply(input,false);
         check(fallback.getString("detail").contains("自転車通行可否は未確認"),"fallback safety label");
-        check(fallback.getString("instruction").equals("徒歩区間"),"nonempty walk instruction");
+        check(fallback.getString("instruction").equals("右折") && fallback.getString("nextDistance").equals("100m"),"same-route road maneuver and distance survive HUD adaptation");
         j.put("positionConfirmed",false);
         check(JourneyHud.apply(input,false).getString("instruction").equals("右折"),"preserve guidance with uncertain GPS");
         input.put("source","navigation_sdk");

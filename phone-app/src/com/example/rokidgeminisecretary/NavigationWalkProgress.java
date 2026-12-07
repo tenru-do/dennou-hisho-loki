@@ -2,6 +2,7 @@ package com.example.rokidgeminisecretary;
 import org.json.*;
 /** Session-local movement evidence. Never uses device-facing direction as walking direction. */
 public final class NavigationWalkProgress {
+ private final double maxMotionSpeed;public NavigationWalkProgress(){this(3.5);}public NavigationWalkProgress(double speed){maxMotionSpeed=Math.max(3.5,Math.min(20,speed));}
  private String route="",step="";private long last,headingSince,awaySince;private int headingSamples,awaySamples;private double min=Double.MAX_VALUE,anchorLat=Double.NaN,anchorLng=Double.NaN;private boolean headingReady,missed,requested;private double lastDirection=Double.NaN;private long lastDirectionAt;
  public synchronized JSONObject update(String id,String maneuver,long now,long sample,double lat,double lng,double accuracy,double motionBearing,double speed,double routeBearing,double offRoute,double targetDistance)throws Exception{
   if(!id.equals(route)){route=id;step="";last=headingSince=awaySince=0;headingSamples=awaySamples=0;min=Double.MAX_VALUE;anchorLat=anchorLng=Double.NaN;headingReady=missed=requested=false;lastDirection=Double.NaN;lastDirectionAt=0;}
@@ -11,7 +12,7 @@ public final class NavigationWalkProgress {
   if(sample>last){
    if(last>0&&sample-last>15000){headingSamples=0;headingSince=0;headingReady=false;lastDirection=Double.NaN;lastDirectionAt=0;anchorLat=anchorLng=Double.NaN;}
    if(accuracy<=20){double observed=Double.NaN;
-    if(Double.isFinite(motionBearing)&&motionBearing>=0&&motionBearing<360&&Double.isFinite(speed)&&speed>=0.8&&speed<=3.5)observed=motionBearing;
+    if(Double.isFinite(motionBearing)&&motionBearing>=0&&motionBearing<360&&Double.isFinite(speed)&&speed>=0.8&&speed<=maxMotionSpeed)observed=motionBearing;
     else if(Double.isFinite(anchorLat)&&distance(anchorLat,anchorLng,lat,lng)>=Math.max(10,accuracy*2))observed=bearing(anchorLat,anchorLng,lat,lng);
     if(!Double.isFinite(anchorLat)){anchorLat=lat;anchorLng=lng;}
     if(Double.isFinite(observed)){direction=observed;lastDirection=observed;lastDirectionAt=sample;anchorLat=lat;anchorLng=lng;if(headingSamples++==0)headingSince=sample;if(sample-headingSince>=2000)headingReady=true;}

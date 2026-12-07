@@ -9,9 +9,11 @@ final class KeepCameraSession implements KeepSessionController.Backend {
  private volatile boolean closing,openRequested;private volatile Throwable failure;
  private CameraDevice device;private CameraCaptureSession session;private ImageReader reader;private CameraCharacteristics characteristics;
  private volatile Frame frame;private boolean aeStable;private int orientation,evMin,evMax,currentEv,iso;private float evStep;private long shutter;
+ static final class OversizedJpeg extends IOException {}
+ private static final int[] JPEG_QUALITIES={100,95,85,70};
  private static final class Frame {
   final CountDownLatch done=new CountDownLatch(1);final BooleanSupplier cancelled;final KeepAutoExposureCycle automatic=new KeepAutoExposureCycle();final long started=SystemClock.elapsedRealtime();
-  final int mode;CaptureRequest.Builder request;byte[] jpeg;Throwable failure;boolean inFlight,wantsNext;int warmup;
+  final int mode;CaptureRequest.Builder request;byte[] jpeg;Throwable failure;boolean inFlight,wantsNext;int warmup,qualityIndex;
   Frame(BooleanSupplier cancelled,int mode){this.cancelled=cancelled;this.mode=mode;}
  }
  KeepCameraSession(Context context,BooleanSupplier cancelled)throws Exception{
@@ -32,9 +34,12 @@ final class KeepCameraSession implements KeepSessionController.Backend {
   CameraManager manager=(CameraManager)context.getSystemService(Context.CAMERA_SERVICE);String[] ids=manager.getCameraIdList();if(ids.length==0)throw new IOException("No KEEP camera");
   characteristics=manager.getCameraCharacteristics(ids[0]);Integer rotation=characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);orientation=rotation==null?0:rotation;
   StreamConfigurationMap streams=characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);Size[] sizes=streams==null?null:streams.getOutputSizes(ImageFormat.JPEG);Size chosen=null;
-  if(sizes!=null)for(Size size:sizes)if(size.getWidth()<=1920&&size.getHeight()<=1080&&(chosen==null||size.getWidth()*size.getHeight()>chosen.getWidth()*chosen.getHeight()))chosen=size;
-  if(chosen==null&&sizes!=null)for(Size size:sizes)if(chosen==null||size.getWidth()*size.getHeight()<chosen.getWidth()*chosen.getHeight())chosen=size;
-  if(chosen==null||chosen.getWidth()*(long)chosen.getHeight()>1920L*1080)throw new IOException("No bounded KEEP JPEG output");
+  if(sizes!=null)for(Size size:sizes){
+   long area=(long)size.getWidth()*size.getHeight();
+   if(chosen==null||area>(long)chosen.getWidth()*chosen.getHeight())chosen=size;
+  }
+  if(chosen==null)throw new IOException("No KEEP JPEG output");
+  android.util.Log.i("LokiRecorderTiming","KEEP JPEG "+chosen.getWidth()+"x"+chosen.getHeight()+" quality=100");
   Range<Integer> range=characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);Rational step=characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
   if(range!=null&&step!=null&&step.floatValue()>0){evMin=range.getLower();evMax=range.getUpper();evStep=step.floatValue();}
   reader=ImageReader.newInstance(chosen.getWidth(),chosen.getHeight(),ImageFormat.JPEG,2);reader.setOnImageAvailableListener(this::imageAvailable,handler);
@@ -56,11 +61,11 @@ final class KeepCameraSession implements KeepSessionController.Backend {
  @Override public byte[] capture(BooleanSupplier cancelled)throws Exception{
   if(!alive())throw new IOException("KEEP session closed");Frame current=new Frame(cancelled,KeepExposureSettings.mode(context));
   handler.post(()->{if(closing||cancelled.getAsBoolean()){current.failure=new InterruptedException("KEEP cancelled");current.done.countDown();return;}if(frame!=null){current.failure=new IOException("KEEP capture already in flight");current.done.countDown();return;}frame=current;try{
-   current.request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);current.request.set(CaptureRequest.CONTROL_CAPTURE_INTENT,CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW);java.util.List<CaptureRequest.Key<?>> supported=characteristics.getAvailableCaptureRequestKeys();if(supported!=null&&supported.contains(CaptureRequest.CONTROL_ENABLE_ZSL))current.request.set(CaptureRequest.CONTROL_ENABLE_ZSL,false);int[] edgeModes=characteristics.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES);if(edgeModes!=null)for(int mode:edgeModes)if(mode==CaptureRequest.EDGE_MODE_FAST){current.request.set(CaptureRequest.EDGE_MODE,mode);break;}int[] noiseModes=characteristics.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES);if(noiseModes!=null)for(int mode:noiseModes)if(mode==CaptureRequest.NOISE_REDUCTION_MODE_FAST){current.request.set(CaptureRequest.NOISE_REDUCTION_MODE,mode);break;}current.request.addTarget(reader.getSurface());current.request.set(CaptureRequest.JPEG_QUALITY,(byte)85);current.request.set(CaptureRequest.JPEG_ORIENTATION,orientation);current.request.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON);
+   current.request=device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);current.request.set(CaptureRequest.CONTROL_CAPTURE_INTENT,CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW);java.util.List<CaptureRequest.Key<?>> supported=characteristics.getAvailableCaptureRequestKeys();if(supported!=null&&supported.contains(CaptureRequest.CONTROL_ENABLE_ZSL))current.request.set(CaptureRequest.CONTROL_ENABLE_ZSL,false);int[] edgeModes=characteristics.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES);if(edgeModes!=null)for(int mode:edgeModes)if(mode==CaptureRequest.EDGE_MODE_FAST){current.request.set(CaptureRequest.EDGE_MODE,mode);break;}int[] noiseModes=characteristics.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES);if(noiseModes!=null)for(int mode:noiseModes)if(mode==CaptureRequest.NOISE_REDUCTION_MODE_FAST){current.request.set(CaptureRequest.NOISE_REDUCTION_MODE,mode);break;}current.request.addTarget(reader.getSurface());current.request.set(CaptureRequest.JPEG_QUALITY,(byte)100);current.request.set(CaptureRequest.JPEG_ORIENTATION,orientation);current.request.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON);
    int base=evStep>0?KeepExposurePolicy.compensation(current.mode,evStep,evMin,evMax):0;
    aeStable=false;currentEv=base;if(evStep>0)current.request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,currentEv);scheduleFrame(current);
   }catch(Exception error){current.failure=error;current.done.countDown();}});
-  try{await(current.done,cancelled,8000);if(current.failure!=null)throwFailure(current.failure);if(failure!=null)throwFailure(failure);if(current.jpeg==null)throw new IOException("KEEP JPEG missing");return current.jpeg;}
+  try{await(current.done,cancelled,15000);if(current.failure!=null)throwFailure(current.failure);if(failure!=null)throwFailure(failure);if(current.jpeg==null)throw new IOException("KEEP JPEG missing");return current.jpeg;}
   finally{handler.post(()->{if(frame==current)frame=null;current.jpeg=null;});}
  }
  private void scheduleFrame(Frame current){handler.post(()->requestFrame(current));}
@@ -78,7 +83,16 @@ final class KeepCameraSession implements KeepSessionController.Backend {
 
   if(current.warmup<6&&SystemClock.elapsedRealtime()-current.started<1500&&(current.warmup<2||!aeStable)){current.warmup++;scheduleFrame(current);return;}
   if(current.automatic.correcting()&&current.automatic.discardSettling(SystemClock.elapsedRealtime())){scheduleFrame(current);return;}
-  java.nio.ByteBuffer buffer=image.getPlanes()[0].getBuffer();if(buffer.remaining()<4||buffer.remaining()>8000000)throw new IOException("KEEP JPEG size invalid");byte[] jpeg=new byte[buffer.remaining()];buffer.get(jpeg);
+  java.nio.ByteBuffer buffer=image.getPlanes()[0].getBuffer();if(buffer.remaining()<4)throw new IOException("KEEP JPEG missing");
+  if(buffer.remaining()>8000000){
+   if(current.qualityIndex+1>=JPEG_QUALITIES.length)throw new OversizedJpeg();
+   int quality=JPEG_QUALITIES[++current.qualityIndex];
+   Log.i("LokiRecorderTiming","JPEG exceeds limit bytes="+buffer.remaining()+" retry_quality="+quality);
+   current.request.set(CaptureRequest.JPEG_QUALITY,(byte)quality);
+   scheduleFrame(current);
+   return;
+  }
+  byte[] jpeg=new byte[buffer.remaining()];buffer.get(jpeg);
   if(current.mode==0&&current.automatic.needsAnalysis()&&evStep>0&&(evMin<0||evMax>0)){
    float ev=current.automatic.decide(KeepAutoExposureAnalyzer.analyze(jpeg),shutter,iso,evStep);int selected=KeepAutoExposurePolicy.compensation(ev,evStep,evMin,evMax);
    if(selected!=currentEv){currentEv=selected;current.request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,selected);current.automatic.applied(SystemClock.elapsedRealtime());aeStable=false;scheduleFrame(current);return;}

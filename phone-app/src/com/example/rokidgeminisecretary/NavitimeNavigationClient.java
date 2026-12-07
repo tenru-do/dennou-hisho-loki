@@ -69,7 +69,7 @@ final class NavitimeNavigationClient {
             JSONObject route=NavitimeRouteAdapter.convert(one,shape,(a,b,x,y,m)->GoogleNavigationClient.routeToPoint(c,a,b,x,y,m));
             route.put("lokiTimetableBased",false);out.put(route);
         }
-        return out;
+        return NavigationTransitValidity.filter(out,now);
     }
     private static String url(String value)throws Exception{return URLEncoder.encode(value,"UTF-8");}
     static JSONObject route(Context c,double lat,double lng,String destination)throws Exception {
@@ -103,6 +103,7 @@ final class NavitimeNavigationClient {
             throw failure;
         }
         route.put("lokiTimetableBased",false); // API-market default uses average rail travel times.
+        NavigationTransitValidity.require(route,start);
         return route;
     }
 }

@@ -71,6 +71,14 @@ final class JourneyHud {
                 .put("detail",out.optString("detail")+" / 乗車したら「乗車した」で区間を進めます");
             return withTransitHealth(out,journey);
         }
+        if (!"TRANSIT".equals(leg.optString("travelMode"))
+                && journey.optString("id").equals(out.optString("roadMetricsJourneyId"))) {
+            // Road metrics were computed by the phone against this route's geometry.
+            // Clearing them here used to leave cycling with a bare turn instruction.
+            if(out.optString("instruction").isEmpty())out.put("instruction",leg.optString("instruction", "移動区間"));
+            if(journey.optBoolean("walkingFallback"))out.put("detail",fallbackNote+out.optString("detail"));
+            return out;
+        }
         // No mixing Google Maps' independently selected trip with this API journey.
         for (String key : new String[]{"nextDistance", "afterNextInstruction", "afterNextDistance",
                 "afterNextDuration", "currentRoad", "arrival", "routeArrival",

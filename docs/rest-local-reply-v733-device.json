@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "checkedAt": "2026-11-04T23:33:28.363100+00:00",
+  "assertionsPassed": 148,
+  "selfTargetPackage": "com.example.lokilocalrest733",
+  "deviceKind": "Android phone",
+  "candidateDexFirst": true,
+  "candidateSourcesSha256": {
+    "glass-app\\src\\com\\example\\rokidkeyboardbridge\\RestAnimationIntent.java": "004b5f161e98eff2d0bc9f5f54945851ce747165af10afb79442d341ceed13a0",
+    "glass-app\\src\\com\\example\\rokidkeyboardbridge\\OffDutyPoseIntent.java": "3306c1c28415c482e3136bea6aaf23153837a26d0a545a9b79c85cdb355f1daa",
+    "work\\LocalRestReplyDeviceChecks.java": "82ff129fe0a4998ed2a066c59bc0263cadf14f264908c546b0b7ef11e9d20dc4"
+  },
+  "dependencyGlassApkSha256": "adc7d8638ab5c413061fd963af19b96db514afe74caf04f1e079cf4698fe2a80",
+  "candidateDexSha256": "c209db0ec25e2dd0892b8957e99f7d66e14feb233f4930c556d0e68254329251",
+  "actionAndAppliesBytecodeUnchangedFromV732": true,
+  "otherProtectedProviderSectionsUnchanged": [
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/LokiPersonaPolicy.java",
+      "sha256": "00e849278c4bfe944fb9850e62305852ee7d7d2f6b36c95e596f82e9eeeb32d1"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/NormalRequestContextPolicy.java",
+      "sha256": "2b9ec31126e446b6e893310c0de005845eedcb2f99ae47bcc50b5390920803c6"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/FullBodySemanticReaction.java",
+      "sha256": "a20c1421d85f44346a0deec1949cf67ffe4b622ce8c4cc5d74c91d9e6b95d94c"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/FullBodyConversationScenes.java",
+      "sha256": "75eb0e41a3fde0f19451d0adea6380858aac751670af5fc2d2aa68e79fc8edb8"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/FullBodyDramaticGallery.java",
+      "sha256": "11bbe044dc435e69ea0c9a10b0ec67f7bffc44b8bd5c18f551d26719d98ecf8d"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationIntentPolicy.java",
+      "sha256": "8229256202d37f7473379ddddbee2e5186e1cc8d327d6058797d0683a6975ac0"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationReplyPolicy.java",
+      "sha256": "5b07c107e9e985707d81c53c8cf360edfd57705b1a08e86d21850d3614c68f7e"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationFollowupPolicy.java",
+      "sha256": "6decaa6c5a95f2019f86a14bbd9229bd21f4d767c02e1d0f3e913b45df0798ef"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationTaskPolicy.java",
+      "sha256": "dbffd6e230a8d7d1a1538afdcb5f482a3ecc528a8b5e361edb6aace234b75f25"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/MainActivity.java",
+      "sha256": "365967762d76ccbab7e6bbae413451f59ede27c8b3e5ed10a3aeca017909e892"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/MainActivity.java",
+      "sha256": "3495047907bb0f0315ecadcc8a15bde6d32b3b70b3483200d639d4c43617e66e"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/MainActivity.java",
+      "sha256": "84450c728140cc4bc307dc32f0ecf3d8c03145f9bd7e318f8cebdfd9bff2f87d"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/MainActivity.java",
+      "sha256": "358e035f7eaac510af2520fbad3c8eb570e419c5824ce9faccc9b3aa2dcec730"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/MainActivity.java",
+      "sha256": "3abb71be404aafbddbd1a72b22fcf46eca63052d10498a82b252334594193fb4"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationCompletionPolicy.java",
+      "sha256": "03bd3a3615e88055ae74b18d8629da6041407420f456d9429e2b43e7e0a0eb73"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationHandoffCard.java",
+      "sha256": "6b8ec95ab2f03c6808a405b92f687f53d134474ece1e3c012983a2b79d6d7fe8"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationTopicBoundary.java",
+      "sha256": "d35493a354264674e5020ce8f437606c9427b77e33bb45ce8adbf821c58054f8"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/GeminiTextBudget.java",
+      "sha256": "9b17aa48107273ba5eaf6a3a1e60567201ba4efd2a93c3f18304fc61228a19d6"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationAnswerGuard.java",
+      "sha256": "354fb662455d8d1364dbe4694cfe8623f5bbb066d41baf231daeeb5ba54552a7"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationCorrections.java",
+      "sha256": "74161c85dc44d43adec66e3fdb45dd45d98feb4752383bf0160e5390554820fc"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ConversationLogContext.java",
+      "sha256": "382d81e1493f5230abbceba7c5dce870687fa8efa69f639a04e5d625b0712ef5"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/VirtualContactPolicy.java",
+      "sha256": "be96f7b4c027da939a773756d42460e4750a89c351de975fc1d8968052f729f9"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/VirtualContactSession.java",
+      "sha256": "a8cb1ac9b6c7134c3ca49109ce0a6525506ffb1cc41b02294c4e916be6325154"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/AvatarPostureContext.java",
+      "sha256": "e6d08af71a7919c9108b8edb8ea6a73fe3cbcf4cfbd98cab830d8409888a5dc0"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/PoisedMotionPolicy.java",
+      "sha256": "7154e9f4594507246574c50fc3e066b4c6837d273a3a0956f98af69515981bd9"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/ShyFidgetMotion.java",
+      "sha256": "af2b0f8088595693d73d515d6e17d6651da143980b7b0eeeb8d07988612fb9dd"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/RestPoseIntent.java",
+      "sha256": "69fc73fe6cb9c7f0033cb565645c6b91658171ff141ef0cda8f8bafd47052f9a"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/VisualRepairIntent.java",
+      "sha256": "14a6ba72730e9d8a9a828e0037643146124c51eadd8e2f8823532d8f4b9c6cba"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/HealthConversationContext.java",
+      "sha256": "02cca8a30249f61431a1097438ee6cb8ff1e73492ad731a389b53f61b1d9b9e5"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/HealthProactiveGemini.java",
+      "sha256": "c34457cb4d20b11d4fb9af03631778a36d88ce2f7bbbed7187f4eb452bfa2790"
+    },
+    {
+      "path": "glass-app/src/com/example/rokidkeyboardbridge/EnergySampleTime.java",
+      "sha256": "8e281e73c2502f10d289d99a1454b9b4574e29a971bc9aefff224e88c7696bb6"
+    }
+  ],
+  "providerBudgetBefore": 0,
+  "providerBudgetAfter": 0,
+  "externalAPICalls": 0,
+  "authenticationRead": false,
+  "productionAppDataReadOrModified": false,
+  "actualImagesDecoded": false,
+  "productionAppRestarted": false,
+  "scope": "Fresh candidate local reply/action/state checks on actual Android; not provider-model response or artwork/real UI validation."
+}

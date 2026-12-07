@@ -56,7 +56,7 @@ final class JourneyProgress {
         for (int i = Math.max(0, current); i < journey.legs.size(); i++) {
             TransitJourney.Leg next = journey.legs.get(i);
             if ("TRANSIT".equals(next.travelMode)) transitStops.put(new JSONObject()
-                    .put("departureStop", next.departureStop).put("arrivalStop", next.arrivalStop)
+                    .put("index",i).put("departureStop", next.departureStop).put("arrivalStop", next.arrivalStop)
                     .put("departureTime", next.departureTime).put("arrivalTime", next.arrivalTime)
                     .put("lineName", next.lineName).put("travelMode","TRANSIT").put("transitDetails",new JSONObject().put("headsign",new JSONObject(next.transitDetailsJson).optString("headsign"))).put("stopCount",next.stopCount).put("durationSeconds",next.durationSeconds));
         }

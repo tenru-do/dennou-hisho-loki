@@ -13,8 +13,9 @@ final class NavigationRouteChoices {
         JSONArray labels=new JSONArray();
         for(int i=0;i<Math.min(3,candidates.length());i++){
             JSONObject route=new JSONObject(candidates.getJSONObject(i).toString());
+            NavigationTransitValidity.require(route,now);
             String id=UUID.randomUUID().toString();routes.put(id,route);
-            labels.put(new JSONObject().put("id",id).put("label",label(route,i)).put("review",NavigationTripReview.text(route)+"\n"+route.optString("lokiBufferWarning")));
+            labels.put(new JSONObject().put("id",id).put("durationSeconds",TransitJourney.duration(route.optString("duration"))).put("label",label(route,i)).put("review",NavigationTripReview.text(route)+"\n"+route.optString("lokiBufferWarning")));
         }
         if(routes.isEmpty())throw new Exception("navigation_routes_empty");
         return new JSONObject().put("ok",true).put("destination",name).put("mode",travel).put("choices",labels)
@@ -23,12 +24,13 @@ final class NavigationRouteChoices {
     synchronized JSONObject cached(String name,String travel,String point,long now)throws Exception {
         if(!matches(name,travel,point,now))return null;
         JSONArray labels=new JSONArray();int i=0;
-        for(Map.Entry<String,JSONObject> e:routes.entrySet())labels.put(new JSONObject().put("id",e.getKey()).put("label",label(e.getValue(),i++)).put("review",NavigationTripReview.text(e.getValue())+"\n"+e.getValue().optString("lokiBufferWarning")));
+        for(Map.Entry<String,JSONObject> e:routes.entrySet())labels.put(new JSONObject().put("id",e.getKey()).put("durationSeconds",TransitJourney.duration(e.getValue().optString("duration"))).put("label",label(e.getValue(),i++)).put("review",NavigationTripReview.text(e.getValue())+"\n"+e.getValue().optString("lokiBufferWarning")));
         return new JSONObject().put("ok",true).put("destination",name).put("mode",travel).put("choices",labels)
             .put("notice","ロキ共通経路。Googleマップの候補・選択経路とは別です。");
     }
     synchronized JSONObject select(String id,String name,String travel,String point,long now)throws Exception {
         if(!matches(name,travel,point,now)||!routes.containsKey(id))throw new Exception("navigation_route_selection_expired");
+        NavigationTransitValidity.require(routes.get(id),now);
         int index=new ArrayList<>(routes.keySet()).indexOf(id);
         return new JSONObject(routes.get(id).toString()).put("lokiSelectionId",id).put("lokiSelectionLabel",label(routes.get(id),index));
     }
@@ -47,7 +49,8 @@ final class NavigationRouteChoices {
                 JSONObject vehicle=line==null?null:line.optJSONObject("vehicle");String type=vehicle==null?"":vehicle.optString("type");
                 if(type.contains("BUS"))text.append("[バス] ");
                 else if(type.contains("TRAIN")||type.contains("RAIL")||"SUBWAY".equals(type)||"TRAM".equals(type))text.append("[鉄道] ");
-                text.append(line==null?"公共交通":line.optString("name","公共交通")).append(" ／ 行き先：").append(d.optString("headsign").isEmpty()?"未確認":d.optString("headsign"));
+                text.append(line==null?"公共交通":line.optString("name","公共交通"));
+                if(!d.optString("headsign").isEmpty())text.append(" ／ 行き先：").append(d.optString("headsign"));
                 if(stops!=null){JSONObject a=stops.optJSONObject("departureStop"),b=stops.optJSONObject("arrivalStop");
                     text.append(" ").append(a==null?"":a.optString("name")).append("→").append(b==null?"":b.optString("name"));}
             }

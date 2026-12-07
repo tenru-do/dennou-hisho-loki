@@ -1,4 +1,4 @@
-param([ValidateSet('glass','phone','camera','audio-relay')][string]$App,[switch]$Development,[switch]$Release,[string]$KeyStorePath,[string]$KeyAlias)
+﻿param([ValidateSet('glass','phone','camera','audio-relay','input')][string]$App,[switch]$Development,[switch]$Release,[string]$KeyStorePath,[string]$KeyAlias)
 $ErrorActionPreference='Stop'
 if($Release){
     if($Development){throw 'Release cannot be combined with Development'}
@@ -45,6 +45,10 @@ if(($App -eq 'phone' -or $App -eq 'glass') -and (Test-Path "$source/assets")) {
     & "$env:JAVA_HOME/bin/java.exe" "$root/tools/NormalizeWebAssets.java" "$build/unsigned.apk"
     Check-Exit
 }
+if($App -eq 'glass') {
+    & "$env:JAVA_HOME/bin/java.exe" "$root/tools/TrimLegacyMotionAssets.java" "$build/unsigned.apk" $source
+    Check-Exit
+}
 New-Item -ItemType Directory -Force "$build/compiler" | Out-Null
 $ErrorActionPreference='Continue'
 $bootstrap=& "$env:JAVA_HOME/bin/javac.exe" '-J-Duser.language=en' -encoding UTF-8 -d "$build/compiler" "$root/tools/CompileAndroid.java" 2>&1
@@ -84,4 +88,5 @@ if($Release){
 Check-Exit
 & "$bt/apksigner.bat" verify "$build/loki-$App-integration.apk"
 Check-Exit
+if($App -eq 'glass' -and (Get-Item "$build/loki-$App-integration.apk").Length -gt 300000000){throw 'Glass APK exceeds 300 MB; review asset packaging before distribution'}
 Write-Output "Verified: $build/loki-$App-integration.apk"

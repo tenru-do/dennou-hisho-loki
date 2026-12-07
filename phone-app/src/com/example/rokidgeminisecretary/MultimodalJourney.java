@@ -11,6 +11,7 @@ final class MultimodalJourney {
     double[] boarding, alighting;
     String boardingName = "", alightingName = "";
     JSONObject initialTransit, egressPreview, accessPreview;
+    private Phase beforeBoardPhase;private int beforeBoardIndex=-1;private long lastBoardAt;private boolean boardUndoAvailable;
     int manualTransitIndex=-1;
     private JourneyProgress initialProgress;
     boolean boardingEstimated;
@@ -24,6 +25,7 @@ final class MultimodalJourney {
         egressMode = "bicycling".equals(egress) ? "bicycling" : "walking";
     }
     synchronized void stations(JSONObject route) throws Exception {
+        NavigationTransitValidity.require(route,System.currentTimeMillis());
         double[] first = null, last = null; String firstName = "", lastName = "";
         JSONArray legs = route.getJSONArray("legs");
         for (int i=0;i<legs.length();i++) {
@@ -122,7 +124,8 @@ final class MultimodalJourney {
         JSONArray rows=steps(transitSection(initialTransit));
         for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(!"TRANSIT".equals(row.optString("travelMode"))||i<manualTransitIndex)continue;JSONObject d=row.getJSONObject("transitDetails"),stops=d.getJSONObject("stopDetails"),line=d.optJSONObject("transitLine");String label=(line==null?"公共交通":line.optString("name","公共交通"))+" ／ "+stops.getJSONObject("departureStop").optString("name")+" → "+stops.getJSONObject("arrivalStop").optString("name");out.put(new JSONObject().put("index",i).put("label",label));}return out;
     }
-    synchronized boolean board(int index){try{JSONArray choices=boardingChoices();if(index<0&&choices.length()==1)index=choices.getJSONObject(0).getInt("index");for(int i=0;i<choices.length();i++)if(index==choices.getJSONObject(i).getInt("index")){manualTransitIndex=index;boardingEstimated=false;phase=Phase.TRANSIT_LEG;ready=false;revision++;advancedAt=System.currentTimeMillis();return true;}}catch(Exception ignored){}return false;}
+    synchronized boolean board(int index){try{JSONArray choices=boardingChoices();if(index<0&&choices.length()==1)index=choices.getJSONObject(0).getInt("index");for(int i=0;i<choices.length();i++)if(index==choices.getJSONObject(i).getInt("index")){beforeBoardPhase=phase;beforeBoardIndex=manualTransitIndex;lastBoardAt=System.currentTimeMillis();boardUndoAvailable=true;manualTransitIndex=index;boardingEstimated=false;phase=Phase.TRANSIT_LEG;ready=false;revision++;advancedAt=System.currentTimeMillis();return true;}}catch(Exception ignored){}return false;}
+    synchronized boolean undoBoard(long now){if(!boardUndoAvailable||(beforeBoardPhase!=Phase.FIRST_MILE&&beforeBoardPhase!=Phase.BOARDING)||boardingEstimated||phase!=Phase.TRANSIT_LEG||now<lastBoardAt||now-lastBoardAt>300000)return false;phase=beforeBoardPhase==Phase.FIRST_MILE?Phase.FIRST_MILE:Phase.BOARDING;manualTransitIndex=beforeBoardIndex;boardingEstimated=false;initialProgress=null;boardUndoAvailable=false;ready=false;revision++;advancedAt=now;return true;}
     synchronized int inferRide(double lat,double lng,double accuracy,double speed,long sample,long now){
         if(!ready||initialTransit==null||phase==Phase.LAST_MILE||phase==Phase.TRANSIT_LEG||!validFix(lat,lng,accuracy,sample,now)||!Double.isFinite(speed)||speed<4||boarding==null||distance(lat,lng,boarding)<200)return -1;
         try{if(initialProgress==null)initialProgress=new JourneyProgress(TransitJourney.parse(destination,transitSection(initialTransit),now));JSONObject snap=initialProgress.snapshot(lat,lng,accuracy,sample,now,new JSONArray());JSONObject leg=snap.optJSONObject("currentLeg");return snap.optBoolean("positionConfirmed")&&leg!=null&&"TRANSIT".equals(leg.optString("travelMode"))?snap.optInt("currentLegIndex",-1):-1;}catch(Exception unavailable){return -1;}
@@ -131,7 +134,7 @@ final class MultimodalJourney {
         if (!ready) return false;
         if ((phase==Phase.FIRST_MILE||phase==Phase.BOARDING) && "board".equals(action)) phase=Phase.TRANSIT_LEG;
         else if(phase==Phase.FIRST_MILE && "arrive".equals(action))phase=Phase.BOARDING;
-        else if (phase==Phase.TRANSIT_LEG && "alight".equals(action)) {
+        else if (phase==Phase.TRANSIT_LEG && "alight".equals(action)) {boardUndoAvailable=false;
             boolean next=false;
             if(manualTransitIndex>=0&&initialTransit!=null)try{JSONArray rows=steps(transitSection(initialTransit));for(int i=manualTransitIndex+1;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(!"TRANSIT".equals(row.optString("travelMode")))continue;JSONObject stop=row.getJSONObject("transitDetails").getJSONObject("stopDetails").getJSONObject("departureStop");boarding=stopPoint(stop,row.getJSONObject("startLocation"));boardingName=stop.optString("name");manualTransitIndex=i;next=true;break;}}catch(Exception missing){return false;}
             phase=next?Phase.BOARDING:Phase.LAST_MILE;

@@ -5,6 +5,10 @@ $root=Split-Path $PSScriptRoot -Parent
 New-Item -ItemType Directory -Force $Output | Out-Null
 $java=Join-Path $env:JAVA_HOME 'bin'
 $tests=@('HeadSafeCropTest','ContextVisualPlanTest','AvatarDirectorTest','CharacterVisualRefinementTest','RestLegRelaxTest','CalendarDispatchBoundaryTest','OffDutyRestTest','MotionScenesTest','CharacterGestureLifeTest','ContextReactionTest','RestNaturalIdleTest','NaturalPosePolicyTest','ComfortPoseTest','RestConversationReactionTest','KneeRestTest','RestAnimationTest','CharacterContinuityTest','RestPoseIntentTest','AvatarPostureContextTest','ShyFidgetMotionTest')
+$tests += 'ExpressiveMotionTest'
+$tests += 'ConversationExpressiveMotionTest'
+$tests += 'BreathPostureRegressionTest'
+$tests += 'OwnBreathCommentsTest'
 $tests += 'RestPresenceMotionTest'
 $files=@($tests | ForEach-Object {Join-Path $root "tools/$_.java"})
 $tests += 'StepsExerciseAdviceTest'

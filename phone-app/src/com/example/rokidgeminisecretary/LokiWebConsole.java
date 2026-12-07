@@ -17,6 +17,7 @@ final class LokiWebConsole {
     private static long codeUntil;
     private static int attempts;
     private static final int PHOTO_PAGE_SIZE = 500;
+    private static final java.util.concurrent.atomic.AtomicBoolean PHOTO_ARCHIVE_WORK=new java.util.concurrent.atomic.AtomicBoolean();
     private static final Object PHOTO_WORK = new Object();
     private static final java.util.concurrent.atomic.AtomicBoolean GOOGLE_PHOTO_WORK=new java.util.concurrent.atomic.AtomicBoolean();
     static synchronized JSONObject trackedReceipt(Context owner,JSONObject data)throws Exception {
@@ -139,7 +140,7 @@ final class LokiWebConsole {
             if(method.equals("GET")&&path.equals("/web/icon.png")) {
                 respond(socket,200,"image/png",asset(owner,"icon.png"));return true;
             }
-            if(method.equals("GET")&&(path.equals("/web")||path.equals("/web/")||path.equals("/web/adopted-improvements.js")||path.equals("/web/app.js")||path.equals("/web/media-attachments.js")||path.equals("/web/conversation-tools.js")||path.equals("/web/conversation-reliability.js")||path.equals("/web/conversation-plus.js")||path.equals("/web/conversation-ui.js")||path.equals("/web/answer-corrections.js")||path.equals("/web/reliability.js")||path.equals("/web/local-records.js")||path.equals("/web/style.css"))) {
+            if(method.equals("GET")&&(path.equals("/web")||path.equals("/web/")||path.equals("/web/photo-export.js")||path.equals("/web/device-status.js")||path.equals("/web/adopted-improvements.js")||path.equals("/web/app.js")||path.equals("/web/media-attachments.js")||path.equals("/web/conversation-tools.js")||path.equals("/web/conversation-reliability.js")||path.equals("/web/conversation-plus.js")||path.equals("/web/conversation-ui.js")||path.equals("/web/answer-corrections.js")||path.equals("/web/reliability.js")||path.equals("/web/local-records.js")||path.equals("/web/style.css"))) {
                 String asset=path.equals("/web")||path.equals("/web/")?"index.html":path.substring("/web/".length());
                 respond(socket,200,asset.endsWith(".js")?"text/javascript; charset=utf-8":asset.endsWith(".css")?"text/css; charset=utf-8":"text/html; charset=utf-8",asset(owner,asset));return true;
             }
@@ -159,7 +160,7 @@ final class LokiWebConsole {
                 json(socket,200,enroll(owner,name));return true;
             }
             JSONObject session=authenticate(owner,token);if(session==null){json(socket,401,new JSONObject().put("error","スマホで接続コードを発行し、接続してください"));return true;}
-            if(method.equals("POST")&&session.optString("scope","full").equals("read")&&!path.equals("/web/api/logout")&&!path.equals("/web/api/answer-correction-view")){json(socket,403,new JSONObject().put("error","この接続端末は閲覧のみです。権限変更はスマホで行ってください"));return true;}
+            if(method.equals("POST")&&session.optString("scope","full").equals("read")&&!path.equals("/web/api/logout")&&!path.equals("/web/api/answer-correction-view")&&!path.equals("/web/api/photos-archive")&&!path.equals("/web/api/photos-export-plan")){json(socket,403,new JSONObject().put("error","この接続端末は閲覧のみです。権限変更はスマホで行ってください"));return true;}
             if(MeetingFeatureRetired.blocksPath(path)){json(socket,410,new JSONObject().put("error",MeetingFeatureRetired.MESSAGE));return true;}
             circuit=path;FeatureResilience.check(circuit,android.os.SystemClock.elapsedRealtime());admitted=true;
             if(method.equals("POST")&&path.equals("/web/api/secretary-inbox-action")){json(socket,200,SecretaryInbox.action(owner,new JSONObject(body)));return true;}
@@ -195,10 +196,10 @@ final class LokiWebConsole {
                 String requestId=digest(session.getString("hash")+":"+rawId);
                 json(socket,200,ImageQuestions.enqueue(owner,requestId,input.optString("message",""),jpeg,input.optInt("imageCount",1),input.optJSONArray("kinds")));return true;
             }
-            if(method.equals("GET")&&path.equals("/web/api/photo-import-status")){json(socket,200,PhotoImportProgress.view(ConversationWorkspace.snapshot(owner),PhotoImportRequests.current(owner),System.currentTimeMillis()).put("deletionPending",PhotoDeletionSync.pending(owner).getInt("pending")));return true;}
+            if(method.equals("GET")&&path.equals("/web/api/photo-import-status")){json(socket,200,PhotoImportProgress.view(ConversationWorkspace.snapshot(owner),PhotoImportRequests.current(owner),System.currentTimeMillis()).put("deletionPending",PhotoDeletionSync.pending(owner).getInt("pending")).put("deletionConfirmed",PhotoDeletionSync.pending(owner).optLong("confirmed")));return true;}
             if(method.equals("GET")&&path.equals("/web/api/photos")) {
-                int offset=Math.max(0,Integer.parseInt(query.getOrDefault("offset","0")));ArrayList<File> all=photos(owner);offset=Math.min(offset,Math.max(0,((all.size()-1)/PHOTO_PAGE_SIZE)*PHOTO_PAGE_SIZE));JSONArray items=new JSONArray();
-                for(int i=offset;i<Math.min(all.size(),offset+PHOTO_PAGE_SIZE);i++){File f=all.get(i);items.put(new JSONObject().put("id",id(f)).put("time",Long.parseLong(id(f).substring(0,13))).put("metadata",RecorderPhotoStore.metadata(f)));}
+                int offset=Math.max(0,Integer.parseInt(query.getOrDefault("offset","0")));ArrayList<File> all=photos(owner);long from=Long.parseLong(query.getOrDefault("from","0")),to=Long.parseLong(query.getOrDefault("to",String.valueOf(Long.MAX_VALUE)));all.removeIf(f->{long t=Long.parseLong(id(f).substring(0,13));return t<from||t>=to;});String anchor=query.getOrDefault("anchor","");if(anchor.matches("[0-9]{13}-[a-f0-9-]{36}")){int at=0;while(at<all.size()&&id(all.get(at)).compareTo(anchor)>0)at++;offset=(at/PHOTO_PAGE_SIZE)*PHOTO_PAGE_SIZE;}offset=Math.min(offset,Math.max(0,((all.size()-1)/PHOTO_PAGE_SIZE)*PHOTO_PAGE_SIZE));JSONArray items=new JSONArray();
+                for(int i=offset;i<Math.min(all.size(),offset+PHOTO_PAGE_SIZE);i++){File f=all.get(i);items.put(new JSONObject().put("id",id(f)).put("time",Long.parseLong(id(f).substring(0,13))).put("bytes",Math.max(0,f.length()-36)).put("metadata",RecorderPhotoStore.metadata(f)));}
                 json(socket,200,new JSONObject().put("total",all.size()).put("offset",offset).put("pageSize",PHOTO_PAGE_SIZE).put("items",items));return true;
             }
             if(method.equals("GET")&&path.equals("/web/api/meeting-import")){json(socket,200,MeetingMediaImport.list(owner));return true;}
@@ -232,6 +233,13 @@ final class LokiWebConsole {
                 File f=MeetingAudioStore.folder(owner,query.getOrDefault("id",""));byte[] text=DeviceSecrets.photos().decrypt(java.nio.file.Files.readAllBytes(new File(f,"transcript.gcm").toPath()));respond(socket,200,"text/plain; charset=utf-8",text);return true;
             }
             if(method.equals("POST")&&path.equals("/web/api/meeting-analyze")){JSONObject consent=new JSONObject(body);MeetingConsent.consume(owner,consent.getString("id"),consent.getString("token"));MeetingAudioStore.analyze(owner,consent.getString("id"));json(socket,200,new JSONObject().put("ok",true));return true;}
+            if(method.equals("POST")&&path.equals("/web/api/photos-export-plan")){json(socket,200,PhotoDownloadArchive.plan(PhotoDownloadArchive.prepare(RecorderPhotoStore.root(owner),new JSONObject(body).getJSONArray("ids"))));return true;}
+            if(method.equals("POST")&&path.equals("/web/api/photos-archive")) {
+                if(!PHOTO_ARCHIVE_WORK.compareAndSet(false,true))throw new IOException("写真のZIPを準備中です。完了後に再操作してください");
+                try{JSONObject input=new JSONObject(body);PhotoDownloadArchive.Prepared archive=PhotoDownloadArchive.prepare(RecorderPhotoStore.root(owner),input.getJSONArray("ids"));long resume=input.optLong("offset",0);if(resume>0&&!archive.snapshot.equals(input.optString("snapshot")))throw new IOException("保存元が変わりました。保存データを破棄して最初から取得してください");
+                    try{PhotoDownloadArchive.respond(socket,archive,resume);}catch(Exception transferFailure){technicalFailure=true;socket.close();}
+                }finally{PHOTO_ARCHIVE_WORK.set(false);}return true;
+            }
             if(method.equals("GET")&&path.equals("/web/api/photo")) {
                 synchronized(PHOTO_WORK) {
                     File f=photo(owner,query.getOrDefault("id",""));ByteArrayOutputStream out=new ByteArrayOutputStream();
@@ -262,6 +270,7 @@ final class LokiWebConsole {
             if(method.equals("POST")&&path.equals("/web/api/reconnect-approve")){json(socket,200,ReconnectReview.approve(owner,new JSONObject(body).getString("key")));return true;}
             if(method.equals("GET")&&path.equals("/web/api/transfer-network")){json(socket,200,TransferNetwork.state(owner));return true;}
             if(method.equals("POST")&&path.equals("/web/api/transfer-network")){TransferNetwork.save(owner,new JSONObject(body).getString("mode"));json(socket,200,TransferNetwork.state(owner));return true;}
+            if(method.equals("GET")&&path.equals("/web/api/device-status")){json(socket,200,DeviceStatus.snapshot(owner));return true;}
             if(method.equals("GET")&&path.equals("/web/api/workspace")){json(socket,200,ConversationWorkspace.snapshot(owner));return true;}
             if(method.equals("POST")&&path.equals("/web/api/workspace-command")){synchronized(LokiWebConsole.class){json(socket,200,ConversationWorkspace.submit(owner,new JSONObject(body)));}return true;}
             if(method.equals("GET")&&path.equals("/web/api/adopted-state")){json(socket,200,AdoptedControls.state(owner));return true;}
