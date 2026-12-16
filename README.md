@@ -1,10 +1,6 @@
 ## 最新の公開版（アルファ版）
 
-グラス **v785**・スマホ **v333**・任意のHEALBE補助 **v6**。[変更内容・導入方法・検証範囲](docs/releases/glass-v785.md)、[APKダウンロード](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/glass-v785)。グラスAPKは277,187,313バイトで、配布上限の300,000,000バイト未満です。従来の公開配布版と同じ署名です。開発版との署名の違いに注意してください。
-
-## 以前の公開版
-
-グラス **v768**・スマホ **v326** は [v768](docs/releases/glass-v768.md) に残しています。グラスAPKは329,538,781バイトで、いまの配布上限を超えています。新規のインストールは v785 / v333 を使ってください。
+グラス **v785**・スマホ **v333**・任意のHEALBE補助 **v6**。[変更内容・導入方法・検証範囲](docs/releases/glass-v785.md)、[APKダウンロード](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/glass-v785)。グラスAPKは277,187,313バイトで、配布上限の300,000,000バイト未満です。公開配布は現行のこの版だけです。従来の公開配布版と同じ署名です。開発版との署名の違いに注意してください。
 
 # 電脳秘書ロキ
 
@@ -15,17 +11,11 @@ Rokidグラスを、Bluetoothキーボード・音声・スマートフォンか
 > [!WARNING]
 > 個人開発のアルファ版です。Rokid、Google、Gemini、OpenAIの公式製品ではありません。端末・Rokid OS・ネットワーク構成によっては動作しません。医療・緊急・法務・金融など、誤回答が重大な損害につながる用途には使用しないでください。
 
-## セキュリティ対策版のソース
+## 変更記録
 
-旧版v651/v290（2026-10-25）の変更記録です。認証前の本文読み込みとAndroid 12L以前の内部通知の保護を修正し、Codex通知の保留処理、待機中の通信・画面更新、ナビのGPS文字切れを改善しました。[変更と検証範囲](docs/releases/glass-v651.md)、[セキュリティ診断・対処](docs/security/2026-10-25-review.md)、[検証記録](docs/releases/glass-v651-checks.json)を参照してください。配布署名APKもv651/v290を公開しています。[配布検証記録](docs/releases/glass-v651-distribution.json)を参照してください。前回公開のv646/v288には、この追加対策は含まれていません。TOPのBT30・ナビメニュー・操作リアクションの変更は [v646/v288](docs/releases/glass-v646.md) に記載しています。v640/v288までに、会話の文脈継続、スマホUIの整理、共有ナビの復旧と経路選択、予定からの目的地選択、KEEP写真のコピー経路、読み上げ操作、再生元Android端末の30秒送り・戻しを更新しました。変更と未確認範囲は [v640/v288 リリース候補](docs/releases/glass-v640.md)、音楽操作は [使い方](docs/source-media-control.md) を参照してください。正式版としての全手動検証と連続12時間観測は完了していません。
+過去の変更は `docs/releases/` に残しています。公開配布のAPKは現行の [glass-v785](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/glass-v785) だけです。接続の対策は [SECURITY-v447.md](docs/SECURITY-v447.md)、複数画像・動画は [添付の使い方](docs/MEDIA-ATTACHMENTS.md)、Web画面は [WEB-CONSOLE.md](docs/WEB-CONSOLE.md) を参照してください。装着時の見え方・全機能の長期運用は未検証です。
 
-旧公開版のアルファAPKはグラスv651・スマホv290です。[ダウンロード](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/glass-v651)と[配布APKの検証記録](docs/releases/glass-v651-distribution.json)を参照してください。Audio Relayはv20です。前回配布の内容は [v607/v254](docs/releases/glass-v607.md)、確認範囲は [公開前の検査](docs/releases/glass-v607-security.md) を参照してください。
-
-会話の途中表示・上部入力欄・BT30のSET内への移動は [v605/v252](docs/releases/glass-v605.md)、記録・保守機能は [v596/v240](docs/releases/glass-v596.md)、複数画像・動画は [添付の使い方](docs/MEDIA-ATTACHMENTS.md)、接続の対策は [SECURITY-v447.md](docs/SECURITY-v447.md) に記載しています。装着時の見え方・全機能の長期運用は未検証です。
-
-起動時の軽量化・KEEPの5秒固定撮影と即時停止は [グラスv458](docs/releases/glass-v458.md)、質問欄の上部配置とQR接続は [スマホv165](docs/releases/phone-v165.md) を参照してください。グラスv458は実機11項目を確認し、停止操作の処理は8msでした。
-
-PC・タブレットから同じWi-Fiで写真の精査・JPEG保存・削除・会話履歴の共有ができます。QR・共有リンクで入力せず接続でき、登録端末は30日間再接続できます。接続と制限は [Web画面の手順](docs/WEB-CONSOLE.md)、検証は [スマホv163](docs/releases/phone-v163.md) を参照してください。会話の回答処理には既存のグラス経路を使います。「会議・録音」ではMTG遠隔操作、録画・録音の音声抽出、文字起こし・AI要約・テキスト保存も使えます。
+PC・タブレットから同じWi-Fiで写真の精査・JPEG保存・削除・会話履歴の共有ができます。QR・共有リンクで入力せず接続でき、登録端末は30日間再接続できます。
 
 ## AIUI Studio向けのロキ
 
@@ -35,11 +25,9 @@ Android APKの全機能移植ではありません。予定・メール・録音
 
 ## APKのダウンロード
 
-最新の配布版は [グラスv697・スマホv303・HEALBE補助v4のアルファ版](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/healbe-v4) です。署名付きAPK3件・SHA256チェックサム・検証記録を掲載しています。[変更と検証範囲](docs/releases/healbe-v4.md)をご確認ください。
+配布版は [グラスv785・スマホv333・HEALBE補助v6](https://github.com/tenru-do/dennou-hisho-loki/releases/tag/glass-v785) です。署名付きAPKとSHA256チェックサムを掲載しています。[変更と検証範囲](docs/releases/glass-v785.md)をご確認ください。
 
-配布用APKは専用署名です。開発署名版には上書きできません。署名変更のためのアンインストールは会話・設定や復号鍵を失う場合があるため、既存利用者は現在のアプリを維持してください。検査範囲と署名は各Releaseの記録を確認してください。
-
-リポジトリ内や過去Releaseの旧APKは履歴用で、今回のセキュリティ対策を含みません。新規導入には推奨しません。
+配布用APKは専用署名です。開発署名版には上書きできません。署名変更のためのアンインストールは会話・設定や復号鍵を失う場合があるため、既存利用者は現在のアプリを維持してください。
 
 ## 主な機能
 
